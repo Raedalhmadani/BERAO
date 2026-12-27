@@ -518,7 +518,9 @@ class _NavigationPageState extends State<NavigationPage>
         );
       });
 
-      // Keep GPS active without displaying the location marker outside navigation.
+      // Show the current-location puck as soon as GPS is ready,
+      // including before a destination is selected.
+      await _enableLocationPuck();
       await _moveToCurrentLocation();
 
       await _gpsSubscription?.cancel();
@@ -764,7 +766,7 @@ Widget _buildMap() {
         _mapStyleLoaded = true;
         _routeLayerReady = false;
 
-        if (_isNavigating) {
+        if (_gpsEnabled) {
           await _enableLocationPuck();
         } else {
           await _disableLocationPuck();
@@ -1458,6 +1460,68 @@ void _showSearchResults() {
 // ============================================================
 
 // ============================================================
+// REMOVE ROUTE FROM MAP AND CLEAR DESTINATION
+// ============================================================
+
+Future<void> _removeRouteFromMap() async {
+  final map = _map;
+  if (map == null || !_mapStyleLoaded) {
+    _routeLayerReady = false;
+    return;
+  }
+
+  // Remove layers before their sources. Ignore missing-style-item errors.
+  for (final layerId in <String>[
+    _routeLayerId,
+    _routeOutlineLayerId,
+    _travelledRouteLayerId,
+  ]) {
+    try {
+      await map.style.removeStyleLayer(layerId);
+    } catch (_) {}
+  }
+
+  for (final sourceId in <String>[
+    _routeSourceId,
+    _travelledRouteSourceId,
+  ]) {
+    try {
+      await map.style.removeStyleSource(sourceId);
+    } catch (_) {}
+  }
+
+  _routeLayerReady = false;
+}
+
+Future<void> _cancelDestination() async {
+  await _removeRouteFromMap();
+  if (!mounted) return;
+
+  setState(() {
+    _isNavigating = false;
+    _isSelectingRoute = false;
+    _routeOptions.clear();
+    _routeCoordinates.clear();
+    _routeSteps.clear();
+    _destinationName = '';
+    _destinationLongitude = 0;
+    _destinationLatitude = 0;
+    _currentStepIndex = 0;
+    _selectedRouteIndex = 0;
+    _remainingDistanceMeters = 0;
+    _remainingDurationSeconds = 0;
+    _distanceText = '--';
+    _durationText = '--';
+    _arrivalTimeText = '--:--';
+    _maneuverDistanceText = '';
+    _nextInstruction = _t('ابحث عن وجهتك', 'Search for a destination');
+    _statusMessage = _t('جاهز للانطلاق', 'Ready to go');
+  });
+
+  await _moveToCurrentLocation();
+}
+
+// ============================================================
 // SELECT DESTINATION
 // ============================================================
 
@@ -1475,6 +1539,8 @@ Future<void> _selectDestination(
   }
 
   if (!mounted) return;
+
+  await _removeRouteFromMap();
 
   _destinationLongitude = longitude.toDouble();
   _destinationLatitude = latitude.toDouble();
@@ -5006,12 +5072,7 @@ Widget _buildRoutePreview() {
             IconButton(
               visualDensity: VisualDensity.compact,
               onPressed: () {
-                setState(() {
-                  _routeOptions.clear();
-                  _routeCoordinates.clear();
-                  _routeSteps.clear();
-                  _destinationName = '';
-                });
+                _cancelDestination();
               },
               icon: const Icon(
                 Icons.close_rounded,
