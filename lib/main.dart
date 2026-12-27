@@ -112,6 +112,8 @@ class _NavigationPageState extends State<NavigationPage>
   static const String _routeSourceId = 'wayvo-route-source';
   static const String _routeOutlineLayerId = 'wayvo-route-outline';
   static const String _routeLayerId = 'wayvo-route-layer';
+  static const String _travelledRouteSourceId = 'wayvo-travelled-route-source';
+  static const String _travelledRouteLayerId = 'wayvo-travelled-route-layer';
 
   // ----------------------------------------------------------
   // CONTROLLERS
@@ -516,8 +518,7 @@ class _NavigationPageState extends State<NavigationPage>
         );
       });
 
-      await _enableLocationPuck();
-
+      // Keep GPS active without displaying the location marker outside navigation.
       await _moveToCurrentLocation();
 
       await _gpsSubscription?.cancel();
@@ -602,6 +603,23 @@ Future<void> _enableLocationPuck() async {
   }
 }
 
+Future<void> _disableLocationPuck() async {
+  final map = _map;
+  if (map == null || !_mapStyleLoaded) {
+    _locationPuckEnabled = false;
+    return;
+  }
+  try {
+    await map.location.updateSettings(
+      LocationComponentSettings(enabled: false),
+    );
+  } catch (e) {
+    debugPrint('WAYVO location puck disable error: $e');
+  } finally {
+    _locationPuckEnabled = false;
+  }
+}
+
 // ============================================================
 // MOVE CAMERA TO CURRENT LOCATION
 // ============================================================
@@ -628,7 +646,7 @@ Future<void> _moveToCurrentLocation() async {
             : 0,
       ),
       MapAnimationOptions(
-        duration: 1000,
+        duration: _isNavigating ? 650 : 850,
       ),
     );
   } catch (e) {
@@ -746,7 +764,11 @@ Widget _buildMap() {
         _mapStyleLoaded = true;
         _routeLayerReady = false;
 
-        await _enableLocationPuck();
+        if (_isNavigating) {
+          await _enableLocationPuck();
+        } else {
+          await _disableLocationPuck();
+        }
 
         await _redrawCurrentRoute();
 
@@ -1826,75 +1848,130 @@ Future<void> _applySelectedRoute(int index) async {
 
 Future<void> _drawRoute(String geoJson) async {
   final map = _map;
-
   if (map == null || !_mapStyleLoaded) return;
 
   try {
-    // Remove old route layers before removing the source.
     if (_routeLayerReady) {
-      try {
-        await map.style.removeStyleLayer(_routeLayerId);
-      } catch (_) {}
-
-      try {
-        await map.style.removeStyleLayer(
-          _routeOutlineLayerId,
-        );
-      } catch (_) {}
-
-      try {
-        await map.style.removeStyleSource(
-          _routeSourceId,
-        );
-      } catch (_) {}
-
+      for (final layerId in [
+        _routeLayerId,
+        _routeOutlineLayerId,
+        _travelledRouteLayerId,
+      ]) {
+        try { await map.style.removeStyleLayer(layerId); } catch (_) {}
+      }
+      for (final sourceId in [
+        _routeSourceId,
+        _travelledRouteSourceId,
+      ]) {
+        try { await map.style.removeStyleSource(sourceId); } catch (_) {}
+      }
       _routeLayerReady = false;
     }
 
-    await map.style.addSource(
-      GeoJsonSource(
-        id: _routeSourceId,
-        data: geoJson,
-      ),
-    );
+    await map.style.addSource(GeoJsonSource(id: _routeSourceId, data: geoJson));
+    await map.style.addSource(GeoJsonSource(
+      id: _travelledRouteSourceId,
+      data: jsonEncode({
+        'type': 'Feature',
+        'properties': <String, dynamic>{},
+        'geometry': {'type': 'LineString', 'coordinates': <List<double>>[]},
+      }),
+    ));
 
-    // Outer white border.
-    await map.style.addLayer(
-      LineLayer(
-        id: _routeOutlineLayerId,
-        sourceId: _routeSourceId,
-        lineJoin: LineJoin.ROUND,
-        lineCap: LineCap.ROUND,
-        lineColor: Colors.white.value,
-        lineWidth: 10,
-        lineOpacity: 0.95,
-      ),
-    );
-
-    // Main WAYVO emerald route.
-    await map.style.addLayer(
-      LineLayer(
-        id: _routeLayerId,
-        sourceId: _routeSourceId,
-        lineJoin: LineJoin.ROUND,
-        lineCap: LineCap.ROUND,
-        lineColor: wayvoRouteColor.value,
-        lineWidth: 6,
-        lineOpacity: 1,
-      ),
-    );
+    await map.style.addLayer(LineLayer(
+      id: _travelledRouteLayerId,
+      sourceId: _travelledRouteSourceId,
+      lineJoin: LineJoin.ROUND,
+      lineCap: LineCap.ROUND,
+      lineColor: wayvoRouteColor.value,
+      lineWidth: 6,
+      lineOpacity: 0.28,
+    ));
+    await map.style.addLayer(LineLayer(
+      id: _routeOutlineLayerId,
+      sourceId: _routeSourceId,
+      lineJoin: LineJoin.ROUND,
+      lineCap: LineCap.ROUND,
+      lineColor: Colors.white.value,
+      lineWidth: 10,
+      lineOpacity: 0.95,
+    ));
+    await map.style.addLayer(LineLayer(
+      id: _routeLayerId,
+      sourceId: _routeSourceId,
+      lineJoin: LineJoin.ROUND,
+      lineCap: LineCap.ROUND,
+      lineColor: wayvoRouteColor.value,
+      lineWidth: 6,
+      lineOpacity: 1,
+    ));
 
     _routeLayerReady = true;
-
+    await _updateRouteProgressDisplay();
   } catch (e) {
     debugPrint('WAYVO route drawing error: $e');
+    _showMessage(_t(
+      'تعذر رسم الطريق على الخريطة',
+      'Unable to draw route on map',
+    ));
+  }
+}
 
-    _showMessage(
-      _t(
-        'تعذر رسم الطريق على الخريطة',
-        'Unable to draw route on map',
-      ),
+// Keep the complete route data for navigation calculations, and split only
+// its visual representation into the faint travelled part and bright remainder.
+Future<void> _updateRouteProgressDisplay() async {
+  final map = _map;
+  final current = _currentPosition;
+  if (map == null || !_mapStyleLoaded || !_routeLayerReady ||
+      current == null || _routeCoordinates.length < 2) return;
+
+  try {
+    var nearestIndex = 0;
+    if (_isNavigating) {
+      var nearestDistance = double.infinity;
+      for (var i = 0; i < _routeCoordinates.length; i++) {
+        final point = _routeCoordinates[i];
+        final distance = _distanceBetween(
+          current.latitude, current.longitude, point[1], point[0],
+        );
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearestIndex = i;
+        }
+      }
+    }
+
+    final travelled = _routeCoordinates
+        .take(nearestIndex + 1)
+        .map((p) => <double>[p[0], p[1]])
+        .toList();
+    if (travelled.length < 2) travelled.clear();
+
+    final remaining = _routeCoordinates
+        .skip(nearestIndex)
+        .map((p) => <double>[p[0], p[1]])
+        .toList();
+    if (remaining.length < 2) return;
+
+    final travelledGeoJson = jsonEncode({
+      'type': 'Feature',
+      'properties': <String, dynamic>{},
+      'geometry': {'type': 'LineString', 'coordinates': travelled},
+    });
+    final remainingGeoJson = jsonEncode({
+      'type': 'Feature',
+      'properties': <String, dynamic>{},
+      'geometry': {'type': 'LineString', 'coordinates': remaining},
+    });
+
+    await map.style.setStyleSourceProperty(
+      _travelledRouteSourceId, 'data', travelledGeoJson,
     );
+    await map.style.setStyleSourceProperty(
+      _routeSourceId, 'data', remainingGeoJson,
+    );
+  } catch (e) {
+    debugPrint('WAYVO route progress display error: $e');
   }
 }
 
@@ -2094,6 +2171,8 @@ void _updateNavigationInstruction() {
         });
       }
 
+      _disableLocationPuck();
+
       _speak(
         _t(
           'وصلت إلى وجهتك',
@@ -2280,6 +2359,7 @@ Future<void> _followNavigation() async {
 
   try {
     await _moveToCurrentLocation();
+    await _updateRouteProgressDisplay();
 
     _updateRemainingEstimate();
 
@@ -2342,6 +2422,7 @@ Future<void> _startNavigation() async {
   });
 
   _updateRemainingEstimate();
+  await _enableLocationPuck();
 
   if (_routeSteps.isNotEmpty) {
     final first =
@@ -2398,6 +2479,7 @@ Future<void> _stopNavigation() async {
     ),
   );
 
+  await _disableLocationPuck();
   await _moveToCurrentLocation();
 }
 
