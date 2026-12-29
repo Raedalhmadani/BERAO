@@ -68,8 +68,8 @@ jobs:
             # إنشاء هيكل Android حديث
             flutter create \
               --platforms=android \
-              --org=com.example \
-              --project-name=wayvo \
+              --org=com.berao \
+              --project-name=navigation \
               "$TEMP_DIR/berao"
 
             # إضافة ملفات البناء الجديدة
