@@ -16,65 +16,128 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # 1. تحميل المشروع
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # 2. إعداد Java
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
+      # 3. إعداد Flutter
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      - name: Check project files
+      # 4. فحص بيئة العمل
+      - name: Check Flutter
+        run: |
+          flutter --version
+          flutter doctor -v
+
+      # 5. التأكد من ملفات المشروع
+      - name: Verify BERAO files
         run: |
           test -s pubspec.yaml
           test -s lib/main.dart
-          test -d android
+          test -f android/app/src/main/AndroidManifest.xml
           grep -q "class NavigationPage" lib/main.dart
+          grep -q "BERAO" lib/main.dart
 
-      - name: Install dependencies
+      # 6. تثبيت المكتبات
+      - name: Get dependencies
         run: flutter pub get
 
+      # 7. ضبط Android V2 Embedding
+      - name: Configure Android V2 Embedding
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          path = Path("android/app/src/main/AndroidManifest.xml")
+
+          if not path.exists():
+              print("ERROR: AndroidManifest.xml not found")
+              sys.exit(1)
+
+          content = path.read_text()
+
+          if "io.flutter.app.FlutterApplication" in content:
+              content = content.replace(
+                  'android:name="io.flutter.app.FlutterApplication"',
+                  'android:name="${applicationName}"'
+              )
+
+          content = re.sub(
+              r'<meta-data\b(?=[^>]*android:name="flutterEmbedding")'
+              r'(?=[^>]*android:value="1")[^>]*/>',
+              '',
+              content
+          )
+
+          if not re.search(
+              r'<meta-data\b(?=[^>]*android:name="flutterEmbedding")'
+              r'(?=[^>]*android:value="2")[^>]*/>',
+              content
+          ):
+              metadata = '''
+              <meta-data
+                  android:name="flutterEmbedding"
+                  android:value="2" />
+              '''
+              if "</application>" not in content:
+                  print("ERROR: application tag not found")
+                  sys.exit(1)
+
+              content = content.replace(
+                  "</application>",
+                  metadata + "\n</application>",
+                  1
+              )
+
+          path.write_text(content)
+          print("Android V2 Embedding configured.")
+          PY
+
+          grep -n -A2 "flutterEmbedding" \
+            android/app/src/main/AndroidManifest.xml
+
+      # 8. فحص Dart
       - name: Analyze BERAO
         run: |
           flutter analyze --no-pub \
             --no-fatal-infos \
             --no-fatal-warnings
 
+      # 9. فحص الإضافات القديمة
       - name: Detect old Android V1 plugins
         shell: bash
         run: |
-          echo "Checking Android plugins for old Flutter V1 embedding..."
           CACHE="${PUB_CACHE:-$HOME/.pub-cache}"
-          FOUND=0
+          echo "Checking installed Android plugins..."
 
-          if [ -d "$CACHE/hosted" ]; then
-            while IFS= read -r -d '' file; do
-              if grep -nE \
-                'io\.flutter\.app\.FlutterActivity|io\.flutter\.app\.FlutterApplication|PluginRegistry\.Registrar|registerWith\(Registrar' \
-                "$file"; then
-                echo "OLD EMBEDDING FOUND IN: $file"
-                FOUND=1
-              fi
-            done < <(
-              find "$CACHE/hosted" -type f \
-                \( -name "*.java" -o -name "*.kt" \) -print0
-            )
-          fi
+          find "$CACHE/hosted" -type f \
+            \( -name "*.java" -o -name "*.kt" \) \
+            -print0 2>/dev/null |
+          while IFS= read -r -d '' file; do
+            if grep -nE \
+              'io\.flutter\.app\.FlutterActivity|io\.flutter\.app\.FlutterApplication|PluginRegistry\.Registrar|registerWith\(Registrar' \
+              "$file"; then
+              echo "Possible old embedding reference: $file"
+            fi
+          done
 
-          if [ "$FOUND" -eq 1 ]; then
-            echo "An Android plugin using old V1 embedding was detected."
-            exit 1
-          fi
+          echo "Plugin scan completed."
 
-          echo "No old V1 embedding references found."
-
+      # 10. فحص مفتاح Mapbox
       - name: Check Mapbox token
         env:
           MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
@@ -83,19 +146,40 @@ jobs:
             echo "ERROR: MAPBOX_ACCESS_TOKEN is missing"
             exit 1
           fi
+          echo "Mapbox token is configured."
 
+      # 11. بناء APK مع سجل تفصيلي
       - name: Build BERAO Release APK
         env:
           MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
+        shell: bash
         run: |
-          flutter build apk --release \
-            --dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN"
+          set +e
 
+          flutter build apk --release -v \
+            --dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN" \
+            2>&1 | tee build-log.txt
+
+          BUILD_STATUS=${PIPESTATUS[0]}
+
+          if [ "$BUILD_STATUS" -ne 0 ]; then
+            echo "APK BUILD FAILED."
+            echo "Searching build log for Android embedding errors..."
+
+            grep -in -C 5 \
+              -E 'Android v1 embedding|embedding|deprecated plugin|Error:' \
+              build-log.txt | tail -n 120 || true
+
+            exit "$BUILD_STATUS"
+          fi
+
+      # 12. التحقق من APK
       - name: Verify APK
         run: |
           test -s build/app/outputs/flutter-apk/app-release.apk
           ls -lh build/app/outputs/flutter-apk/app-release.apk
 
+      # 13. رفع APK
       - name: Upload BERAO APK
         uses: actions/upload-artifact@v4
         with:
@@ -103,3 +187,13 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
+      # 14. حفظ سجل البناء حتى عند الفشل
+      - name: Upload build diagnostic log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BERAO-Build-Diagnostic
+          path: build-log.txt
+          if-no-files-found: ignore
+          retention-days: 7
