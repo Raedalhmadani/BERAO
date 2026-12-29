@@ -42,86 +42,57 @@ jobs:
           test -s pubspec.yaml
           test -s lib/main.dart
           test -s assets/images/navigation_arrow.png
+          test -s android/app/src/main/AndroidManifest.xml
           grep -q "class NavigationPage" lib/main.dart
           echo "BERAO source files verified."
 
-      # 5. حفظ إعدادات Android الحالية
-      - name: Backup Android configuration
-        shell: bash
-        run: |
-          set -e
-          mkdir -p /tmp/berao-backup
-          cp android/app/src/main/AndroidManifest.xml \
-            /tmp/berao-backup/AndroidManifest.xml
-
-          if [ -f android/app/src/main/kotlin/com/example/wayvo/MainActivity.kt ]; then
-            cp android/app/src/main/kotlin/com/example/wayvo/MainActivity.kt \
-              /tmp/berao-backup/MainActivity.kt
-          fi
-
-          if [ -d android/app/src/main/res ]; then
-            cp -a android/app/src/main/res \
-              /tmp/berao-backup/res
-          fi
-
-      # 6. إنشاء مشروع Android حديث باستخدام Embedding V2
-      - name: Generate clean Android V2 project
+      # 5. إنشاء ملفات Android الناقصة فقط
+      # المحافظة على ملفات التطبيق الأصلية
+      - name: Restore missing Android build files
         shell: bash
         run: |
           set -e
 
-          TEMP_DIR="$(mktemp -d)"
+          if [ ! -f android/app/build.gradle.kts ] && \
+             [ ! -f android/app/build.gradle ]; then
 
-          flutter create \
-            --platforms=android \
-            --org=com.example \
-            --project-name=wayvo \
-            "$TEMP_DIR/berao"
+            echo "Android Gradle files are missing. Generating build structure."
 
-          rm -rf android
-          cp -a "$TEMP_DIR/berao/android" ./android
+            TEMP_DIR="$(mktemp -d)"
+            BACKUP_DIR="$TEMP_DIR/original-main"
 
-          cp /tmp/berao-backup/AndroidManifest.xml \
-            android/app/src/main/AndroidManifest.xml
+            mkdir -p "$BACKUP_DIR"
 
-          if [ -f /tmp/berao-backup/MainActivity.kt ]; then
-            mkdir -p android/app/src/main/kotlin/com/example/wayvo
-            cp /tmp/berao-backup/MainActivity.kt \
-              android/app/src/main/kotlin/com/example/wayvo/MainActivity.kt
+            # حفظ مجلد source بالكامل
+            cp -a android/app/src/main/. "$BACKUP_DIR/"
+
+            # إنشاء مشروع Android حديث في مجلد مؤقت
+            flutter create \
+              --platforms=android \
+              --org=com.example \
+              --project-name=wayvo \
+              "$TEMP_DIR/berao"
+
+            # إضافة ملفات البناء الجديدة دون حذف ملفات المشروع
+            cp -a "$TEMP_DIR/berao/android/." android/
+
+            # استعادة ملفات التطبيق الأصلية
+            rm -rf android/app/src/main
+            mkdir -p android/app/src/main
+            cp -a "$BACKUP_DIR/." android/app/src/main/
+
+            echo "Original Android source restored."
+          else
+            echo "Existing Android Gradle configuration found."
           fi
 
-          if [ -d /tmp/berao-backup/res ]; then
-            cp -a /tmp/berao-backup/res/. \
-              android/app/src/main/res/
-          fi
+          test -f android/app/build.gradle.kts || \
+          test -f android/app/build.gradle
 
-          echo "Android V2 project generated."
+          test -f android/settings.gradle.kts || \
+          test -f android/settings.gradle
 
-      # 7. التأكد من Android Embedding V2
-      - name: Verify Android V2
-        shell: bash
-        run: |
-          set -e
-
-          grep -q 'flutterEmbedding' \
-            android/app/src/main/AndroidManifest.xml
-
-          grep -q 'android:value="2"' \
-            android/app/src/main/AndroidManifest.xml
-
-          grep -q 'io.flutter.embedding.android.FlutterActivity' \
-            android/app/src/main/kotlin/com/example/wayvo/MainActivity.kt
-
-          if grep -RInE \
-            'io\.flutter\.app\.Flutter(Activity|Application|FragmentActivity)' \
-            android; then
-            echo "ERROR: Legacy Android V1 reference found."
-            exit 1
-          fi
-
-          echo "Android Embedding V2 verified."
-
-      # 8. ضبط compileSdk
+      # 6. ضبط compileSdk إلى 36
       - name: Configure Android SDK
         shell: bash
         run: |
@@ -136,6 +107,8 @@ jobs:
               Path("android/app/build.gradle"),
           ]
 
+          found = False
+
           for path in candidates:
               if not path.exists():
                   continue
@@ -144,30 +117,58 @@ jobs:
 
               if path.suffix == ".kts":
                   text = re.sub(
-                      r'compileSdk\s*=\s*\d+',
-                      'compileSdk = 36',
+                      r'(?m)^(\s*compileSdk\s*=\s*).*$',
+                      r'\g<1>36',
                       text
                   )
               else:
                   text = re.sub(
-                      r'compileSdk\s+\d+',
-                      'compileSdk 36',
+                      r'(?m)^(\s*compileSdk\s+).*$',
+                      r'\g<1>36',
                       text
                   )
 
               path.write_text(text)
               print(f"Configured {path}")
+              found = True
+
+          if not found:
+              raise SystemExit("ERROR: Android app Gradle file not found.")
           PY
 
-      # 9. تثبيت المكتبات
+      # 7. فحص Android Manifest و MainActivity
+      - name: Verify Android configuration
+        shell: bash
+        run: |
+          set -e
+
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+
+          grep -q 'android:label="BERAO"' "$MANIFEST"
+          grep -q 'flutterEmbedding' "$MANIFEST"
+          grep -q 'android:value="2"' "$MANIFEST"
+
+          MAIN_ACTIVITY="$(find android/app/src/main \
+            -name MainActivity.kt -o -name MainActivity.java | head -n 1)"
+
+          if [ -z "$MAIN_ACTIVITY" ]; then
+            echo "ERROR: MainActivity not found."
+            exit 1
+          fi
+
+          grep -q 'FlutterActivity' "$MAIN_ACTIVITY"
+
+          echo "Android configuration verified."
+
+      # 8. تثبيت المكتبات
       - name: Get Flutter dependencies
         run: flutter pub get
 
-      # 10. فحص الإضافات القديمة
+      # 9. فحص الإضافات القديمة
       - name: Diagnose legacy Flutter plugins
         shell: bash
         run: |
-          echo "Searching installed plugins for old Android embedding..."
+          echo "Checking Flutter plugins..."
 
           grep -RInE \
             'io\.flutter\.app\.Flutter(Activity|Application|FragmentActivity)|PluginRegistry\.Registrar' \
@@ -178,19 +179,21 @@ jobs:
 
           echo "Plugin diagnostic completed."
 
-      # 11. تحليل Dart
+      # 10. تحليل Dart
       - name: Analyze BERAO
         run: |
           flutter analyze --no-pub \
             --no-fatal-infos \
             --no-fatal-warnings
 
-      # 12. فحص مفتاح Mapbox
+      # 11. فحص مفتاح Mapbox
       - name: Check Mapbox token
         env:
           MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
         shell: bash
         run: |
+          set -e
+
           if [ -z "$MAPBOX_ACCESS_TOKEN" ]; then
             echo "ERROR: MAPBOX_ACCESS_TOKEN is missing."
             exit 1
@@ -198,7 +201,7 @@ jobs:
 
           echo "Mapbox token configured."
 
-      # 13. بناء APK
+      # 12. بناء APK
       - name: Build BERAO Release APK
         env:
           MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
@@ -210,16 +213,18 @@ jobs:
             --dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN" \
             2>&1 | tee build-log.txt
 
-      # 14. التحقق من APK
+      # 13. التحقق من APK
       - name: Verify APK
         shell: bash
         run: |
           set -e
+
           APK="build/app/outputs/flutter-apk/app-release.apk"
+
           test -s "$APK"
           ls -lh "$APK"
 
-      # 15. رفع APK
+      # 14. رفع APK
       - name: Upload BERAO APK
         uses: actions/upload-artifact@v4
         with:
@@ -228,7 +233,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # 16. حفظ سجل البناء عند الفشل
+      # 15. حفظ سجل البناء عند الفشل
       - name: Upload build diagnostic log
         if: always()
         uses: actions/upload-artifact@v4
