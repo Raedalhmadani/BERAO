@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -11,8 +12,8 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // ============================================================
-// WAYVO — SMART NAVIGATION
-// PART 1/5 — CORE, THEME, STATE, SETTINGS AND GPS
+// BERAO — SMART NAVIGATION
+// PART 1/6 — CORE, THEME, STATE, SETTINGS AND GPS
 // ============================================================
 
 const Color wayvoGreen = Color(0xFF00D99A);
@@ -368,13 +369,13 @@ class _NavigationPageState extends State<NavigationPage>
 
       await _configureVoice();
     } catch (e) {
-      debugPrint('WAYVO settings load error: $e');
+      debugPrint('BERAO settings load error: $e');
     }
   }
 
-  // ==========================================================
+  // ============================================================
   // SETTINGS — SAVE
-  // ==========================================================
+  // ============================================================
 
   Future<void> _saveAppSettings() async {
     try {
@@ -393,13 +394,13 @@ class _NavigationPageState extends State<NavigationPage>
 
       await prefs.setBool('wayvo_traffic', _showTraffic);
     } catch (e) {
-      debugPrint('WAYVO settings save error: $e');
+      debugPrint('BERAO settings save error: $e');
     }
   }
 
-  // ==========================================================
+  // ============================================================
   // VOICE ENGINE
-  // ==========================================================
+  // ============================================================
 
   Future<void> _configureVoice() async {
     try {
@@ -415,7 +416,7 @@ class _NavigationPageState extends State<NavigationPage>
 
       await _tts.awaitSpeakCompletion(false);
     } catch (e) {
-      debugPrint('WAYVO voice configuration error: $e');
+      debugPrint('BERAO voice configuration error: $e');
     }
   }
 
@@ -426,13 +427,13 @@ class _NavigationPageState extends State<NavigationPage>
       await _tts.stop();
       await _tts.speak(message);
     } catch (e) {
-      debugPrint('WAYVO voice error: $e');
+      debugPrint('BERAO voice error: $e');
     }
   }
 
-  // ==========================================================
+  // ============================================================
   // GPS PERMISSIONS
-  // ==========================================================
+  // ============================================================
 
   Future<bool> _checkGps() async {
     try {
@@ -462,8 +463,8 @@ class _NavigationPageState extends State<NavigationPage>
           permission == geo.LocationPermission.deniedForever) {
         _showMessage(
           _t(
-            'يرجى السماح لتطبيق WAYVO باستخدام موقعك',
-            'Please allow WAYVO to access your location',
+            'يرجى السماح لتطبيق BERAO باستخدام موقعك',
+            'Please allow BERAO to access your location',
           ),
         );
 
@@ -474,7 +475,7 @@ class _NavigationPageState extends State<NavigationPage>
 
       return true;
     } catch (e) {
-      debugPrint('WAYVO GPS permission error: $e');
+      debugPrint('BERAO GPS permission error: $e');
 
       _showMessage(
         _t(
@@ -487,9 +488,9 @@ class _NavigationPageState extends State<NavigationPage>
     }
   }
 
-  // ==========================================================
+  // ============================================================
   // GPS STREAM
-  // ==========================================================
+  // ============================================================
 
   Future<void> _startGPS() async {
     try {
@@ -551,7 +552,7 @@ class _NavigationPageState extends State<NavigationPage>
           }
         },
         onError: (error) {
-          debugPrint('WAYVO GPS stream error: $error');
+          debugPrint('BERAO GPS stream error: $error');
 
           _showMessage(
             _t(
@@ -562,7 +563,7 @@ class _NavigationPageState extends State<NavigationPage>
         },
       );
     } catch (e) {
-      debugPrint('WAYVO GPS start error: $e');
+      debugPrint('BERAO GPS start error: $e');
 
       _showMessage(
         _t(
@@ -573,8 +574,8 @@ class _NavigationPageState extends State<NavigationPage>
     }
   }
 
-  // ==========================================================// ============================================================
-// PART 2/5 — MAPBOX, LOCATION, STORAGE AND SEARCH
+// BERAO — PART 2/6
+// MAPBOX, LOCATION, STORAGE AND SEARCH
 // ============================================================
 
 // ============================================================
@@ -601,7 +602,7 @@ Future<void> _enableLocationPuck() async {
     _locationPuckEnabled = true;
   } catch (e) {
     _locationPuckEnabled = false;
-    debugPrint('WAYVO location puck error: $e');
+    debugPrint('BERAO location puck error: $e');
   }
 }
 
@@ -616,7 +617,7 @@ Future<void> _disableLocationPuck() async {
       LocationComponentSettings(enabled: false),
     );
   } catch (e) {
-    debugPrint('WAYVO location puck disable error: $e');
+    debugPrint('BERAO location puck disable error: $e');
   } finally {
     _locationPuckEnabled = false;
   }
@@ -652,7 +653,7 @@ Future<void> _moveToCurrentLocation() async {
       ),
     );
   } catch (e) {
-    debugPrint('WAYVO camera movement error: $e');
+    debugPrint('BERAO camera movement error: $e');
   }
 }
 
@@ -703,7 +704,7 @@ Future<void> _configureMap() async {
       ),
     );
   } catch (e) {
-    debugPrint('WAYVO map configuration error: $e');
+    debugPrint('BERAO map configuration error: $e');
   }
 }
 
@@ -779,7 +780,7 @@ Widget _buildMap() {
 
       onMapLoadErrorListener: (data) {
         debugPrint(
-          'WAYVO map load error: ${data.message}',
+          'BERAO map load error: ${data.message}',
         );
 
         _showMessage(
@@ -818,7 +819,7 @@ Future<void> _changeMapStyle() async {
             : MapboxStyles.LIGHT,
       );
     } catch (e) {
-      debugPrint('WAYVO style change error: $e');
+      debugPrint('BERAO style change error: $e');
     }
   }
 }
@@ -854,7 +855,7 @@ Future<void> _loadFavoritePlaces() async {
       }
     });
   } catch (e) {
-    debugPrint('WAYVO favorites load error: $e');
+    debugPrint('BERAO favorites load error: $e');
   }
 }
 
@@ -871,7 +872,7 @@ Future<void> _saveFavoritePlaces() async {
       jsonEncode(_favoritePlaces),
     );
   } catch (e) {
-    debugPrint('WAYVO favorites save error: $e');
+    debugPrint('BERAO favorites save error: $e');
   }
 }
 
@@ -1081,7 +1082,7 @@ Future<void> _loadRecentPlaces() async {
       _recentPlaces = places;
     });
   } catch (e) {
-    debugPrint('WAYVO recent places load error: $e');
+    debugPrint('BERAO recent places load error: $e');
   }
 }
 
@@ -1133,7 +1134,7 @@ Future<void> _addRecentPlace(
       _recentPlaces.map((e) => jsonEncode(e)).toList(),
     );
   } catch (e) {
-    debugPrint('WAYVO recent places save error: $e');
+    debugPrint('BERAO recent places save error: $e');
   }
 
   if (mounted) {
@@ -1153,7 +1154,7 @@ Future<void> _clearRecentPlaces() async {
 
     await prefs.remove('wayvo_recent_places');
   } catch (e) {
-    debugPrint('WAYVO clear recent places error: $e');
+    debugPrint('BERAO clear recent places error: $e');
   }
 
   if (mounted) {
@@ -1300,7 +1301,7 @@ Future<void> _searchDestination() async {
       ),
     );
   } catch (e) {
-    debugPrint('WAYVO search error: $e');
+    debugPrint('BERAO search error: $e');
 
     _showMessage(
       _t(
@@ -1449,14 +1450,11 @@ void _showSearchResults() {
   );
 }
 
-// ============================================================
-// END PART 2/5
+// END PART 2/6
 // PART 3 CONTINUES INSIDE _NavigationPageState
-// ============================================================
-  // END PART 1/5
-  // PART 2 CONTINUES INSIDE _NavigationPageState
-  // ==========================================================// ============================================================
-// PART 3/5 — WAYVO SMART NAVIGATION ENGINE
+
+// BERAO — PART 3/6
+// SMART NAVIGATION ENGINE
 // ============================================================
 
 // ============================================================
@@ -1742,7 +1740,7 @@ Future<void> _calculateRoute(
       ),
     );
   } catch (e) {
-    debugPrint('WAYVO route calculation error: $e');
+    debugPrint('BERAO route calculation error: $e');
 
     _showMessage(
       _t(
@@ -1975,7 +1973,7 @@ Future<void> _drawRoute(String geoJson) async {
     _routeLayerReady = true;
     await _updateRouteProgressDisplay();
   } catch (e) {
-    debugPrint('WAYVO route drawing error: $e');
+    debugPrint('BERAO route drawing error: $e');
     _showMessage(_t(
       'تعذر رسم الطريق على الخريطة',
       'Unable to draw route on map',
@@ -2037,7 +2035,7 @@ Future<void> _updateRouteProgressDisplay() async {
       _routeSourceId, 'data', remainingGeoJson,
     );
   } catch (e) {
-    debugPrint('WAYVO route progress display error: $e');
+    debugPrint('BERAO route progress display error: $e');
   }
 }
 
@@ -2112,7 +2110,7 @@ Future<void> _fitRouteOnMap() async {
     );
 
   } catch (e) {
-    debugPrint('WAYVO route camera error: $e');
+    debugPrint('BERAO route camera error: $e');
   }
 }
 
@@ -2434,7 +2432,7 @@ Future<void> _followNavigation() async {
     _updateNavigationInstruction();
 
   } catch (e) {
-    debugPrint('WAYVO navigation update error: $e');
+    debugPrint('BERAO navigation update error: $e');
   } finally {
     _navigationUpdateInProgress = false;
   }
@@ -2571,10 +2569,11 @@ void _toggle3D() {
   );
 }
 
-// ============================================================
-// END PART 3/5
-// ============================================================// ============================================================
-// PART 4/5 — WAYVO MENU, SETTINGS AND PERSONAL PLACES
+// END PART 3/6
+// PART 4 CONTINUES INSIDE _NavigationPageState
+
+// BERAO — PART 4/6 (A)
+// MENUS, SAVED TRIPS AND PLACES
 // ============================================================
 
 // ============================================================
@@ -2620,7 +2619,7 @@ Future<void> _loadSavedTrips() async {
       _savedTrips = trips;
     });
   } catch (e) {
-    debugPrint('WAYVO trips load error: $e');
+    debugPrint('BERAO trips load error: $e');
   }
 }
 
@@ -2664,7 +2663,7 @@ Future<void> _saveTrip() async {
       setState(() {});
     }
   } catch (e) {
-    debugPrint('WAYVO trip save error: $e');
+    debugPrint('BERAO trip save error: $e');
   }
 }
 
@@ -2687,7 +2686,7 @@ Future<void> _deleteSavedTrip(int index) async {
       _savedTrips.map((e) => jsonEncode(e)).toList(),
     );
   } catch (e) {
-    debugPrint('WAYVO trip delete error: $e');
+    debugPrint('BERAO trip delete error: $e');
   }
 
   if (mounted) {
@@ -3226,978 +3225,12 @@ Widget _speedCard() {
   );
 }
 
+// END PART 4/6 (A)
+// PART 4/6 (B) CONTINUES HERE
+
+// BERAO — PART 4/6 (B)
+// VEHICLE, ALERTS, HELP AND INFORMATION
 // ============================================================
-// MENU ACTION ITEM
-// ============================================================
-
-Widget _menuAction({
-  required IconData icon,
-  required String title,
-  required VoidCallback onTap,
-  String? subtitle,
-}) {
-  return ListTile(
-    contentPadding: const EdgeInsets.symmetric(
-      horizontal: 23,
-      vertical: 5,
-    ),
-    leading: Icon(
-      icon,
-      color: wayvoWhite,
-      size: 25,
-    ),
-    title: Text(
-      title,
-      style: const TextStyle(
-        color: wayvoWhite,
-        fontSize: 16,
-        fontWeight: FontWeight.w500,
-      ),
-    ),
-    subtitle: subtitle == null
-        ? null
-        : Text(
-            subtitle,
-            style: const TextStyle(
-              color: wayvoMuted,
-              fontSize: 12,
-            ),
-          ),
-    trailing: const Icon(
-      Icons.chevron_right,
-      color: wayvoMuted,
-    ),
-    onTap: onTap,
-  );
-}
-
-// ============================================================
-// MAIN WAYVO DRAWER
-// ============================================================
-
-Widget _buildWayvoDrawer() {
-  return Drawer(
-    width: 315,
-    backgroundColor: wayvoPanel,
-    child: SafeArea(
-      child: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.zero,
-              children: [
-                // Header
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    22,
-                    28,
-                    22,
-                    22,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 58,
-                            height: 58,
-                            decoration: BoxDecoration(
-                              color: wayvoGreen,
-                              borderRadius: BorderRadius.circular(19),
-                            ),
-                            child: const Icon(
-                              Icons.navigation_rounded,
-                              color: wayvoBackground,
-                              size: 33,
-                            ),
-                          ),
-
-                          const SizedBox(width: 14),
-
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'WAYVO',
-                                style: TextStyle(
-                                  color: wayvoGreen,
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 1.5,
-                                ),
-                              ),
-                              Text(
-                                _t(
-                                  'الملاحة الذكية',
-                                  'Smart Navigation',
-                                ),
-                                style: const TextStyle(
-                                  color: wayvoMuted,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          const Spacer(),
-
-                          IconButton(
-                            onPressed: () {
-                              Navigator.pop(context);
-                            },
-                            icon: const Icon(
-                              Icons.close,
-                              color: wayvoMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 22),
-
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: wayvoCard,
-                          borderRadius: BorderRadius.circular(17),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.person_outline,
-                              color: wayvoGreen,
-                              size: 28,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _t(
-                                      'مرحباً بك في WAYVO',
-                                      'Welcome to WAYVO',
-                                    ),
-                                    style: const TextStyle(
-                                      color: wayvoWhite,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  Text(
-                                    _t(
-                                      'رحلتك تبدأ من هنا',
-                                      'Your journey starts here',
-                                    ),
-                                    style: const TextStyle(
-                                      color: wayvoMuted,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const Divider(color: Colors.white12),
-
-                _menuAction(
-                  icon: Icons.calendar_month_rounded,
-                  title: _t(
-                    'خطط لمشوارك القادم',
-                    'Plan your next trip',
-                  ),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _showSavedTrips();
-                  },
-                ),
-
-                _menuAction(
-                  icon: Icons.mail_outline_rounded,
-                  title: _t('البريد الوارد', 'Inbox'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _showInbox();
-                  },
-                ),
-
-                _menuAction(
-                  icon: Icons.settings_outlined,
-                  title: _t('الإعدادات', 'Settings'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _showSettingsScreen();
-                  },
-                ),
-
-                _menuAction(
-                  icon: Icons.help_outline_rounded,
-                  title: _t(
-                    'المساعدة والاقتراحات',
-                    'Help and suggestions',
-                  ),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _showHelpScreen();
-                  },
-                ),
-
-                _menuAction(
-                  icon: Icons.power_settings_new,
-                  title: _t('إيقاف', 'Exit'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _showExitDialog();
-                  },
-                ),
-
-                const Divider(color: Colors.white12),
-
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 23,
-                    vertical: 10,
-                  ),
-                  child: Text(
-                    _t('أماكنك', 'Your places'),
-                    style: const TextStyle(
-                      color: wayvoGreen,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-
-                _menuAction(
-                  icon: Icons.home_outlined,
-                  title: _t('المنزل', 'Home'),
-                  subtitle: _favoritePlaces['home']?['name']?.toString(),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _openFavoritePlace('home');
-                  },
-                ),
-
-                _menuAction(
-                  icon: Icons.work_outline,
-                  title: _t('العمل', 'Work'),
-                  subtitle: _favoritePlaces['work']?['name']?.toString(),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _openFavoritePlace('work');
-                  },
-                ),
-
-                _menuAction(
-                  icon: Icons.favorite_border,
-                  title: _t(
-                    'الأماكن المفضلة',
-                    'Favorite places',
-                  ),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _showFavorites();
-                  },
-                ),
-
-                _menuAction(
-                  icon: Icons.history,
-                  title: _t(
-                    'الأماكن الأخيرة',
-                    'Recent places',
-                  ),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _showRecentPlaces();
-                  },
-                ),
-
-                _menuAction(
-                  icon: Icons.route_outlined,
-                  title: _t(
-                    'الرحلات المحفوظة',
-                    'Saved trips',
-                  ),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _showSavedTrips();
-                  },
-                ),
-              ],
-            ),
-          ),
-
-          Padding(
-            padding: const EdgeInsets.all(18),
-            child: Text(
-              'WAYVO Navigation • 1.0.0',
-              style: TextStyle(
-                color: wayvoMuted.withValues(alpha: 0.65),
-                fontSize: 11,
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-// ============================================================
-// SETTINGS SCREEN — WAZE INSPIRED
-// ============================================================
-
-void _showSettingsScreen() {
-  showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: wayvoPanel,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(25),
-      ),
-    ),
-    builder: (sheetContext) {
-      return SizedBox(
-        height: MediaQuery.of(sheetContext).size.height * 0.94,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () {
-                      Navigator.pop(sheetContext);
-                    },
-                    icon: const Icon(
-                      Icons.arrow_back,
-                      color: wayvoWhite,
-                    ),
-                  ),
-
-                  Expanded(
-                    child: Text(
-                      _t('الإعدادات', 'Settings'),
-                      style: const TextStyle(
-                        color: wayvoWhite,
-                        fontSize: 21,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-
-                  IconButton(
-                    onPressed: () {
-                      Navigator.pop(sheetContext);
-                    },
-                    icon: const Icon(
-                      Icons.close,
-                      color: wayvoMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const Divider(
-              color: Colors.white12,
-              height: 1,
-            ),
-
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                children: [
-                  _settingsCategory(
-                    _t('عام', 'General'),
-                  ),
-
-                  _settingsTile(
-                    icon: Icons.language,
-                    color: const Color(0xFF28C9D7),
-                    title: _t('اللغة', 'Language'),
-                    subtitle: _isArabic ? 'العربية' : 'English',
-                    onTap: () {
-                      _showLanguageDialog();
-                    },
-                  ),
-
-                  _settingsTile(
-                    icon: Icons.map,
-                    color: const Color(0xFF20B77A),
-                    title: _t('عرض الخريطة', 'Map display'),
-                    subtitle: _darkTheme
-                        ? _t('الوضع الداكن', 'Dark mode')
-                        : _t('الوضع الفاتح', 'Light mode'),
-                    onTap: () async {
-                      Navigator.pop(sheetContext);
-                      await _changeMapStyle();
-                    },
-                  ),
-
-                  _settingsTile(
-                    icon: Icons.volume_up,
-                    color: const Color(0xFF21B8E8),
-                    title: _t('الأصوات', 'Sounds'),
-                    subtitle: _voiceEnabled
-                        ? _t('التوجيه الصوتي مفعل', 'Voice enabled')
-                        : _t('التوجيه الصوتي متوقف', 'Voice disabled'),
-                    onTap: () {
-                      _showSoundSettings();
-                    },
-                  ),
-
-                  _settingsCategory(
-                    _t('تفضيلات القيادة', 'Driving preferences'),
-                  ),
-
-                  _settingsTile(
-                    icon: Icons.alt_route,
-                    color: const Color(0xFF4E8DF5),
-                    title: _t('التنقل', 'Navigation'),
-                    subtitle: _t(
-                      'وحدات المسافة والمسارات',
-                      'Distance units and routes',
-                    ),
-                    onTap: () {
-                      _showNavigationSettings();
-                    },
-                  ),
-
-                  _settingsTile(
-                    icon: Icons.directions_car,
-                    color: const Color(0xFF16BCE4),
-                    title: _t('تفاصيل المركبة', 'Vehicle details'),
-                    subtitle: _t(
-                      'إعدادات المركبة',
-                      'Vehicle preferences',
-                    ),
-                    onTap: () {
-                      _showVehicleSettings();
-                    },
-                  ),
-
-                  _settingsTile(
-                    icon: Icons.local_offer_outlined,
-                    color: const Color(0xFF777777),
-                    title: _t(
-                      'تصاريح Toll و HOV',
-                      'Toll and HOV permits',
-                    ),
-                    subtitle: _t(
-                      'إعدادات الطرق والرسوم',
-                      'Road and toll preferences',
-                    ),
-                    onTap: () {
-                      _showTollInformation();
-                    },
-                  ),
-
-                  _settingsTile(
-                    icon: Icons.notifications_active,
-                    color: const Color(0xFFFF8A00),
-                    title: _t(
-                      'التنبيهات والبلاغات',
-                      'Alerts and reports',
-                    ),
-                    subtitle: _t(
-                      'تنبيهات الطريق',
-                      'Road alerts',
-                    ),
-                    onTap: () {
-                      _showAlertSettings();
-                    },
-                  ),
-
-                  _settingsTile(
-                    icon: Icons.music_note,
-                    color: const Color(0xFFE83C9B),
-                    title: _t('مشغل الصوتيات', 'Audio player'),
-                    subtitle: _t(
-                      'خيارات الصوت',
-                      'Audio options',
-                    ),
-                    onTap: () {
-                      _showMessage(
-                        _t(
-                          'إعدادات مشغل الصوتيات قيد التطوير',
-                          'Audio player settings are being developed',
-                        ),
-                      );
-                    },
-                  ),
-
-                  _settingsCategory(
-                    _t('الإشعارات', 'Notifications'),
-                  ),
-
-                  _settingsTile(
-                    icon: Icons.notifications,
-                    color: const Color(0xFFB94DE2),
-                    title: _t('الإشعارات', 'Notifications'),
-                    subtitle: _t(
-                      'إعدادات التنبيهات',
-                      'Notification preferences',
-                    ),
-                    onTap: () {
-                      _showAlertSettings();
-                    },
-                  ),
-
-                  _settingsTile(
-                    icon: Icons.event_available,
-                    color: const Color(0xFF22B9E6),
-                    title: _t(
-                      'الرحلات المخطط لها',
-                      'Planned drives',
-                    ),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      _showSavedTrips();
-                    },
-                  ),
-
-                  _settingsTile(
-                    icon: Icons.alarm,
-                    color: const Color(0xFFE53945),
-                    title: _t('التذكيرات', 'Reminders'),
-                    onTap: () {
-                      _showReminders();
-                    },
-                  ),
-
-                  _settingsCategory(
-                    _t('الحساب', 'Account'),
-                  ),
-
-                  _settingsTile(
-                    icon: Icons.person,
-                    color: const Color(0xFF358B9B),
-                    title: _t('الحساب والدخول', 'Account and login'),
-                    onTap: () {
-                      _showAccountInformation();
-                    },
-                  ),
-
-                  _settingsTile(
-                    icon: Icons.security,
-                    color: const Color(0xFF16BCE4),
-                    title: _t('الخصوصية', 'Privacy'),
-                    onTap: () {
-                      _showPrivacyInformation();
-                    },
-                  ),
-
-                  _settingsCategory(
-                    _t('حول WAYVO', 'About WAYVO'),
-                  ),
-
-                  _settingsTile(
-                    icon: Icons.info_outline,
-                    color: const Color(0xFF20B9DC),
-                    title: _t('حول التطبيق', 'About'),
-                    subtitle: 'WAYVO Navigation 1.0.0',
-                    onTap: () {
-                      _showAboutDialog();
-                    },
-                  ),
-
-                  _settingsTile(
-                    icon: Icons.favorite,
-                    color: const Color(0xFFE83C9B),
-                    title: _t(
-                      'ادعُ صديقاً',
-                      'Invite a friend',
-                    ),
-                    onTap: () {
-                      _showMessage(
-                        _t(
-                          'ميزة دعوة الأصدقاء قيد التطوير',
-                          'Invite friends is being developed',
-                        ),
-                      );
-                    },
-                  ),
-
-                  const SizedBox(height: 25),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    },
-  );
-}
-
-// ============================================================
-// SETTINGS CATEGORY HEADER
-// ============================================================
-
-Widget _settingsCategory(String title) {
-  return Container(
-    width: double.infinity,
-    padding: const EdgeInsets.fromLTRB(22, 23, 22, 12),
-    color: wayvoBackground,
-    child: Text(
-      title,
-      style: const TextStyle(
-        color: wayvoMuted,
-        fontSize: 14,
-        fontWeight: FontWeight.bold,
-      ),
-    ),
-  );
-}
-
-// ============================================================
-// SETTINGS TILE
-// ============================================================
-
-Widget _settingsTile({
-  required IconData icon,
-  required Color color,
-  required String title,
-  String? subtitle,
-  required VoidCallback onTap,
-}) {
-  return Material(
-    color: wayvoPanel,
-    child: InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 13,
-        ),
-        decoration: const BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: Colors.white10,
-              width: 0.7,
-            ),
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 49,
-              height: 49,
-              decoration: BoxDecoration(
-                color: color,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: color.withValues(alpha: 0.20),
-                    blurRadius: 10,
-                  ),
-                ],
-              ),
-              child: Icon(
-                icon,
-                color: Colors.white,
-                size: 25,
-              ),
-            ),
-
-            const SizedBox(width: 19),
-
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: wayvoWhite,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        color: wayvoMuted,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-
-            const Icon(
-              Icons.chevron_right,
-              color: wayvoMuted,
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-// ============================================================
-// LANGUAGE SETTINGS
-// ============================================================
-
-void _showLanguageDialog() {
-  showModalBottomSheet(
-    context: context,
-    backgroundColor: wayvoPanel,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(24),
-      ),
-    ),
-    builder: (sheetContext) {
-      return SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 12),
-            _sheetHandle(),
-            Padding(
-              padding: const EdgeInsets.all(18),
-              child: Text(
-                _t('اختر اللغة', 'Choose language'),
-                style: const TextStyle(
-                  color: wayvoWhite,
-                  fontSize: 19,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-
-            RadioListTile<bool>(
-              value: true,
-              groupValue: _isArabic,
-              activeColor: wayvoGreen,
-              title: const Text(
-                'العربية',
-                style: TextStyle(color: wayvoWhite),
-              ),
-              onChanged: (value) async {
-                if (value == null) return;
-
-                setState(() => _isArabic = value);
-
-                await _saveAppSettings();
-                await _configureVoice();
-
-                if (sheetContext.mounted) {
-                  Navigator.pop(sheetContext);
-                }
-              },
-            ),
-
-            RadioListTile<bool>(
-              value: false,
-              groupValue: _isArabic,
-              activeColor: wayvoGreen,
-              title: const Text(
-                'English',
-                style: TextStyle(color: wayvoWhite),
-              ),
-              onChanged: (value) async {
-                if (value == null) return;
-
-                setState(() => _isArabic = value);
-
-                await _saveAppSettings();
-                await _configureVoice();
-
-                if (sheetContext.mounted) {
-                  Navigator.pop(sheetContext);
-                }
-              },
-            ),
-
-            const SizedBox(height: 15),
-          ],
-        ),
-      );
-    },
-  );
-}
-
-// ============================================================
-// SOUND SETTINGS
-// ============================================================
-
-void _showSoundSettings() {
-  showModalBottomSheet(
-    context: context,
-    backgroundColor: wayvoPanel,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(24),
-      ),
-    ),
-    builder: (sheetContext) {
-      return StatefulBuilder(
-        builder: (context, updateSheet) {
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _sheetHandle(),
-                  const SizedBox(height: 20),
-
-                  Text(
-                    _t('الأصوات', 'Sounds'),
-                    style: const TextStyle(
-                      color: wayvoWhite,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-
-                  SwitchListTile(
-                    value: _voiceEnabled,
-                    activeThumbColor: wayvoGreen,
-                    title: Text(
-                      _t('التوجيه الصوتي', 'Voice guidance'),
-                      style: const TextStyle(
-                        color: wayvoWhite,
-                      ),
-                    ),
-                    onChanged: (value) async {
-                      setState(() => _voiceEnabled = value);
-                      updateSheet(() {});
-
-                      await _saveAppSettings();
-
-                      if (value) {
-                        await _configureVoice();
-                      } else {
-                        await _tts.stop();
-                      }
-                    },
-                  ),
-
-                  ListTile(
-                    leading: const Icon(
-                      Icons.volume_up,
-                      color: wayvoGreen,
-                    ),
-                    title: Text(
-                      _t('اختبار الصوت', 'Test voice'),
-                      style: const TextStyle(
-                        color: wayvoWhite,
-                      ),
-                    ),
-                    onTap: () {
-                      _speak(
-                        _t(
-                          'مرحباً بك في نظام الملاحة WAYVO',
-                          'Welcome to WAYVO navigation',
-                        ),
-                      );
-                    },
-                  ),
-
-                  const SizedBox(height: 15),
-                ],
-              ),
-            ),
-          );
-        },
-      );
-    },
-  );
-}
-
-// ============================================================
-// NAVIGATION PREFERENCES
-// ============================================================
-
-void _showNavigationSettings() {
-  showModalBottomSheet(
-    context: context,
-    backgroundColor: wayvoPanel,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(24),
-      ),
-    ),
-    builder: (sheetContext) {
-      return StatefulBuilder(
-        builder: (context, updateSheet) {
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _sheetHandle(),
-                  const SizedBox(height: 20),
-
-                  Text(
-                    _t('تفضيلات التنقل', 'Navigation preferences'),
-                    style: const TextStyle(
-                      color: wayvoWhite,
-                      fontSize: 19,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-
-                  SwitchListTile(
-                    value: _useKilometers,
-                    activeThumbColor: wayvoGreen,
-                    title: Text(
-                      _t('الكيلومترات', 'Kilometers'),
-                      style: const TextStyle(
-                        color: wayvoWhite,
-                      ),
-                    ),
-                    subtitle: Text(
-                      _t(
-                        'إيقاف الخيار لاستخدام الأميال',
-                        'Turn off to use miles',
-                      ),
-                      style: const TextStyle(
-                        color: wayvoMuted,
-                      ),
-                    ),
-                    onChanged: (value) async {
-                      setState(() => _useKilometers = value);
-                      updateSheet(() {});
-
-                      await _saveAppSettings();
-
-                      if (_destinationName.isNotEmpty &&
-                          _currentPosition != null) {
-                        await _calculateRoute(
-                          _destinationLongitude,
-                          _destinationLatitude,
-                        );
-                      }
-                    },
-                  ),
-
-                  const SizedBox(height: 15),
-                ],
-              ),
-            ),
-          );
-        },
-      );
-    },
-  );
-}
 
 // ============================================================
 // VEHICLE SETTINGS
@@ -4342,8 +3375,8 @@ void _showHelpScreen() {
       'Help and suggestions',
     ),
     message: _t(
-      'يمكنك استخدام البحث لاختيار وجهتك، ثم مراجعة المسار والضغط على ابدأ الملاحة. يمكنك إرسال اقتراحاتك لتطوير WAYVO.',
-      'Search for a destination, review the route, then press Start Navigation. Your feedback can help improve WAYVO.',
+      'يمكنك استخدام البحث لاختيار وجهتك، ثم مراجعة المسار والضغط على ابدأ الملاحة. يمكنك إرسال اقتراحاتك لتطوير BERAO.',
+      'Search for a destination, review the route, then press Start Navigation. Your feedback can help improve BERAO.',
     ),
     icon: Icons.help_outline,
   );
@@ -4357,8 +3390,8 @@ void _showAccountInformation() {
   _showInformationDialog(
     title: _t('الحساب والدخول', 'Account and login'),
     message: _t(
-      'إدارة الحساب وتسجيل الدخول ستتم إضافتهما عند تجهيز نظام حسابات WAYVO.',
-      'Account management and login will be added when the WAYVO account system is ready.',
+      'إدارة الحساب وتسجيل الدخول ستتم إضافتهما عند تجهيز نظام حسابات BERAO.',
+      'Account management and login will be added when the BERAO account system is ready.',
     ),
     icon: Icons.person_outline,
   );
@@ -4372,23 +3405,23 @@ void _showPrivacyInformation() {
   _showInformationDialog(
     title: _t('الخصوصية', 'Privacy'),
     message: _t(
-      'يستخدم WAYVO موقع جهازك لتحديد موقعك وتوجيهك إلى وجهتك. يمكنك التحكم بأذونات الموقع من إعدادات الهاتف.',
-      'WAYVO uses your device location to determine your position and guide you. You can manage location permissions in your phone settings.',
+      'يستخدم BERAO موقع جهازك لتحديد موقعك وتوجيهك إلى وجهتك. يمكنك التحكم بأذونات الموقع من إعدادات الهاتف.',
+      'BERAO uses your device location to determine your position and guide you. You can manage location permissions in your phone settings.',
     ),
     icon: Icons.security,
   );
 }
 
 // ============================================================
-// ABOUT WAYVO
+// ABOUT BERAO
 // ============================================================
 
 void _showAboutDialog() {
   _showInformationDialog(
-    title: _t('حول WAYVO', 'About WAYVO'),
+    title: _t('حول BERAO', 'About BERAO'),
     message: _t(
-      'WAYVO نظام ملاحة ذكي يهدف إلى توفير تجربة قيادة حديثة وسهلة داخل العراق.',
-      'WAYVO is a smart navigation system designed to provide a modern driving experience in Iraq.',
+      'BERAO نظام ملاحة ذكي يهدف إلى توفير تجربة قيادة حديثة وسهلة داخل العراق.',
+      'BERAO is a smart navigation system designed to provide a modern driving experience in Iraq.',
     ),
     icon: Icons.navigation_rounded,
   );
@@ -4462,7 +3495,7 @@ void _showExitDialog() {
       return AlertDialog(
         backgroundColor: wayvoPanel,
         title: Text(
-          _t('إيقاف WAYVO', 'Exit WAYVO'),
+          _t('إيقاف BERAO', 'Exit BERAO'),
           style: const TextStyle(
             color: wayvoWhite,
           ),
@@ -4504,11 +3537,12 @@ void _showExitDialog() {
   );
 }
 
+// END PART 4/6
+// PART 5 CONTINUES INSIDE _NavigationPageState
+
 // ============================================================
-// END PART 4/5
-// ============================================================// ============================================================
-// WAYVO - PART 5/5
-// HOME SCREEN + SEARCH SHEET + ROUTE PREVIEW + NAVIGATION UI
+// BERAO — PART 5/6
+// HOME SCREEN + SEARCH SHEET + HOME HELPERS
 // ============================================================
 
 Widget _buildHomeAction(
@@ -5018,6 +4052,13 @@ void _showSaveFavoriteDialog() {
   );
 }
 
+// END PART 5/6
+
+// ============================================================
+// BERAO — PART 6/6
+// ROUTE PREVIEW + NAVIGATION UI + MAP CONTROLS + MAIN SCREEN
+// ============================================================
+
 // ------------------------------------------------------------
 // ROUTE PREVIEW AND ROUTE ALTERNATIVES
 // ------------------------------------------------------------
@@ -5491,8 +4532,8 @@ Widget _buildTopBar() {
                 Expanded(
                   child: Text(
                     _isNavigating
-                        ? _t('WAYVO - الملاحة', 'WAYVO - Navigation')
-                        : 'WAYVO',
+                        ? _t('BERAO - الملاحة', 'BERAO - Navigation')
+                        : 'BERAO',
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
@@ -5568,6 +4609,7 @@ Widget build(BuildContext context) {
 }
 
 // ============================================================
-// END PART 5/5
+// END PART 6/6
 // ============================================================
+
 }
