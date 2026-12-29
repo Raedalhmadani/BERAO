@@ -1,5 +1,5 @@
 
-name: Build WAYVO APK
+name: Build BERAO APK
 
 on:
   workflow_dispatch:
@@ -12,46 +12,41 @@ permissions:
 
 jobs:
   build:
-    name: Build WAYVO Release APK
+    name: Build BERAO Release APK
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # 2. Java 17
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. Flutter
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      # 4. Backup WAYVO files
-      - name: Backup WAYVO source files
+      - name: Backup BERAO source files
         run: |
-          mkdir -p /tmp/wayvo-backup
+          mkdir -p /tmp/berao-backup
 
           test -s lib/main.dart
           test -s pubspec.yaml
 
-          cp lib/main.dart /tmp/wayvo-backup/main.dart
-          cp pubspec.yaml /tmp/wayvo-backup/pubspec.yaml
+          cp lib/main.dart /tmp/berao-backup/main.dart
+          cp pubspec.yaml /tmp/berao-backup/pubspec.yaml
 
           cp android/app/src/main/AndroidManifest.xml \
-            /tmp/wayvo-backup/AndroidManifest.xml
+            /tmp/berao-backup/AndroidManifest.xml
 
           cp android/app/src/main/kotlin/com/example/wayvo/MainActivity.kt \
-            /tmp/wayvo-backup/MainActivity.kt
+            /tmp/berao-backup/MainActivity.kt
 
-      # 5. Restore Android project
       - name: Restore Android project
         run: |
           flutter create \
@@ -60,20 +55,20 @@ jobs:
             --project-name=wayvo \
             --overwrite .
 
-          cp /tmp/wayvo-backup/main.dart lib/main.dart
-          cp /tmp/wayvo-backup/pubspec.yaml pubspec.yaml
+          cp /tmp/berao-backup/main.dart lib/main.dart
+          cp /tmp/berao-backup/pubspec.yaml pubspec.yaml
 
-          cp /tmp/wayvo-backup/AndroidManifest.xml \
+          cp /tmp/berao-backup/AndroidManifest.xml \
             android/app/src/main/AndroidManifest.xml
 
-          cp /tmp/wayvo-backup/MainActivity.kt \
+          cp /tmp/berao-backup/MainActivity.kt \
             android/app/src/main/kotlin/com/example/wayvo/MainActivity.kt
 
           grep -q "WAYVO Navigation" lib/main.dart
           grep -q "class NavigationPage" lib/main.dart
 
           if grep -q "Flutter Demo Home Page" lib/main.dart; then
-            echo "ERROR: Flutter Demo replaced WAYVO"
+            echo "ERROR: Flutter Demo detected"
             exit 1
           fi
 
@@ -82,7 +77,6 @@ jobs:
           test -f android/app/build.gradle -o -f android/app/build.gradle.kts
           test -f android/gradle/wrapper/gradle-wrapper.properties
 
-      # 6. Android SDK
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
@@ -96,11 +90,9 @@ jobs:
       - name: Accept Android licenses
         run: yes | sdkmanager --licenses || true
 
-      # 7. Flutter diagnostics
       - name: Check Flutter
         run: flutter doctor -v
 
-      # 8. Set App Compile SDK 36
       - name: Set App Compile SDK 36
         run: |
           python3 - <<'PY'
@@ -155,11 +147,9 @@ jobs:
           print("App compileSdk configured to 36")
           PY
 
-      # 9. Get dependencies
       - name: Get Flutter dependencies
         run: flutter pub get
 
-      # 10. Fix Mapbox Android Compile SDK
       - name: Fix Mapbox Android Compile SDK
         run: |
           python3 - <<'PY'
@@ -196,27 +186,15 @@ jobs:
               )
 
               if count == 0:
-                  print("Mapbox Gradle contents:")
-                  for line in source.splitlines():
-                      if "compileSdk" in line:
-                          print(line)
-
                   raise SystemExit(
                       "ERROR: Could not locate Mapbox compileSdk declaration"
                   )
 
               file.write_text(updated)
-
               print(f"Updated Mapbox Gradle: {file}")
-              print(f"Updated declarations: {count}")
-
-              for line in updated.splitlines():
-                  if "compileSdk" in line:
-                      print(line)
 
           PY
 
-      # 11. Android diagnostics
       - name: Diagnose Android Embedding
         run: |
           echo "Checking MainActivity..."
@@ -226,8 +204,7 @@ jobs:
           grep -n -A2 flutterEmbedding \
             android/app/src/main/AndroidManifest.xml
 
-      # 12. Verify WAYVO
-      - name: Verify WAYVO before build
+      - name: Verify BERAO source before build
         run: |
           test -s lib/main.dart
           grep -q "WAYVO Navigation" lib/main.dart
@@ -238,10 +215,9 @@ jobs:
             exit 1
           fi
 
-          echo "WAYVO source verification passed"
+          echo "BERAO source verification passed"
 
-      # 13. Build APK with Mapbox
-      - name: Build WAYVO Release APK
+      - name: Build BERAO Release APK
         env:
           MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
         run: |
@@ -254,16 +230,14 @@ jobs:
             --dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN" \
             -v
 
-      # 14. Verify APK
       - name: Verify APK
         run: |
           test -s build/app/outputs/flutter-apk/app-release.apk
           ls -lh build/app/outputs/flutter-apk/app-release.apk
 
-      # 15. Upload APK
-      - name: Upload WAYVO APK
+      - name: Upload BERAO APK
         uses: actions/upload-artifact@v4
         with:
-          name: WAYVO-Release-APK
+          name: BERAO-Release-APK
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
