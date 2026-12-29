@@ -61,7 +61,7 @@ class WayvoApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'WAYVO Navigation',
+      title: 'BERAO Navigation',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
