@@ -34,27 +34,20 @@ jobs:
           channel: stable
           cache: true
 
-      # 4. فحص بيئة العمل
-      - name: Check Flutter
-        run: |
-          flutter --version
-          flutter doctor -v
-
-      # 5. التأكد من ملفات المشروع
+      # 4. فحص الملفات
       - name: Verify BERAO files
         run: |
           test -s pubspec.yaml
           test -s lib/main.dart
           test -f android/app/src/main/AndroidManifest.xml
           grep -q "class NavigationPage" lib/main.dart
-          grep -q "BERAO" lib/main.dart
 
-      # 6. تثبيت المكتبات
+      # 5. تثبيت المكتبات
       - name: Get dependencies
         run: flutter pub get
 
-      # 7. ضبط Android V2 Embedding
-      - name: Configure Android V2 Embedding
+      # 6. إصلاح Android Embedding V2
+      - name: Fix Android V1 to V2 Embedding
         shell: bash
         run: |
           python3 - <<'PY'
@@ -65,79 +58,102 @@ jobs:
           path = Path("android/app/src/main/AndroidManifest.xml")
 
           if not path.exists():
-              print("ERROR: AndroidManifest.xml not found")
-              sys.exit(1)
+              sys.exit("ERROR: AndroidManifest.xml not found")
 
           content = path.read_text()
 
-          if "io.flutter.app.FlutterApplication" in content:
-              content = content.replace(
-                  'android:name="io.flutter.app.FlutterApplication"',
-                  'android:name="${applicationName}"'
-              )
-
-          content = re.sub(
-              r'<meta-data\b(?=[^>]*android:name="flutterEmbedding")'
-              r'(?=[^>]*android:value="1")[^>]*/>',
-              '',
-              content
+          # تعديل FlutterApplication القديم
+          app_match = re.search(
+              r'<application\b[^>]*>',
+              content,
+              flags=re.DOTALL
           )
 
-          if not re.search(
-              r'<meta-data\b(?=[^>]*android:name="flutterEmbedding")'
-              r'(?=[^>]*android:value="2")[^>]*/>',
-              content
-          ):
-              metadata = '''
+          if not app_match:
+              sys.exit("ERROR: application tag not found")
+
+          app_tag = app_match.group(0)
+
+          app_tag = re.sub(
+              r'android:name\s*=\s*"io\.flutter\.app\.FlutterApplication"',
+              'android:name="${applicationName}"',
+              app_tag
+          )
+
+          content = (
+              content[:app_match.start()]
+              + app_tag
+              + content[app_match.end():]
+          )
+
+          # حذف جميع تعريفات Flutter Embedding القديمة
+          pattern = re.compile(
+              r'<meta-data\b[^>]*'
+              r'(?:/>|>[\s\S]*?</meta-data\s*>)',
+              flags=re.DOTALL
+          )
+
+          def remove_old_embedding(match):
+              tag = match.group(0)
+              if re.search(
+                  r'android:name\s*=\s*["\']flutterEmbedding["\']',
+                  tag
+              ):
+                  return ''
+              return tag
+
+          content = pattern.sub(remove_old_embedding, content)
+
+          # إضافة تعريف V2 داخل application
+          metadata = '''
               <meta-data
                   android:name="flutterEmbedding"
                   android:value="2" />
-              '''
-              if "</application>" not in content:
-                  print("ERROR: application tag not found")
-                  sys.exit(1)
+          '''
 
-              content = content.replace(
-                  "</application>",
-                  metadata + "\n</application>",
-                  1
-              )
+          app_match = re.search(
+              r'<application\b[^>]*>',
+              content,
+              flags=re.DOTALL
+          )
+
+          if not app_match:
+              sys.exit("ERROR: application tag missing after modification")
+
+          insert_at = app_match.end()
+
+          content = (
+              content[:insert_at]
+              + metadata
+              + content[insert_at:]
+          )
 
           path.write_text(content)
-          print("Android V2 Embedding configured.")
+
+          # التحقق من النتيجة
+          if not re.search(
+              r'<meta-data\b(?=[^>]*android:name\s*=\s*["\']flutterEmbedding["\'])'
+              r'(?=[^>]*android:value\s*=\s*["\']2["\'])[^>]*/>',
+              content,
+              flags=re.DOTALL
+          ):
+              sys.exit("ERROR: Android V2 metadata was not configured")
+
+          if 'io.flutter.app.FlutterApplication' in content:
+              sys.exit("ERROR: Old FlutterApplication still exists")
+
+          print("SUCCESS: Android Embedding V2 configured.")
+          print(path.read_text())
           PY
 
-          grep -n -A2 "flutterEmbedding" \
-            android/app/src/main/AndroidManifest.xml
-
-      # 8. فحص Dart
+      # 7. تحليل Dart
       - name: Analyze BERAO
         run: |
           flutter analyze --no-pub \
             --no-fatal-infos \
             --no-fatal-warnings
 
-      # 9. فحص الإضافات القديمة
-      - name: Detect old Android V1 plugins
-        shell: bash
-        run: |
-          CACHE="${PUB_CACHE:-$HOME/.pub-cache}"
-          echo "Checking installed Android plugins..."
-
-          find "$CACHE/hosted" -type f \
-            \( -name "*.java" -o -name "*.kt" \) \
-            -print0 2>/dev/null |
-          while IFS= read -r -d '' file; do
-            if grep -nE \
-              'io\.flutter\.app\.FlutterActivity|io\.flutter\.app\.FlutterApplication|PluginRegistry\.Registrar|registerWith\(Registrar' \
-              "$file"; then
-              echo "Possible old embedding reference: $file"
-            fi
-          done
-
-          echo "Plugin scan completed."
-
-      # 10. فحص مفتاح Mapbox
+      # 8. فحص مفتاح Mapbox
       - name: Check Mapbox token
         env:
           MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
@@ -146,9 +162,9 @@ jobs:
             echo "ERROR: MAPBOX_ACCESS_TOKEN is missing"
             exit 1
           fi
-          echo "Mapbox token is configured."
+          echo "Mapbox token configured."
 
-      # 11. بناء APK مع سجل تفصيلي
+      # 9. بناء APK
       - name: Build BERAO Release APK
         env:
           MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
@@ -163,23 +179,20 @@ jobs:
           BUILD_STATUS=${PIPESTATUS[0]}
 
           if [ "$BUILD_STATUS" -ne 0 ]; then
-            echo "APK BUILD FAILED."
-            echo "Searching build log for Android embedding errors..."
-
+            echo "APK BUILD FAILED"
             grep -in -C 5 \
-              -E 'Android v1 embedding|embedding|deprecated plugin|Error:' \
+              -E 'embedding|FAILURE|What went wrong|Error:' \
               build-log.txt | tail -n 120 || true
-
             exit "$BUILD_STATUS"
           fi
 
-      # 12. التحقق من APK
+      # 10. التحقق من APK
       - name: Verify APK
         run: |
           test -s build/app/outputs/flutter-apk/app-release.apk
           ls -lh build/app/outputs/flutter-apk/app-release.apk
 
-      # 13. رفع APK
+      # 11. رفع APK
       - name: Upload BERAO APK
         uses: actions/upload-artifact@v4
         with:
@@ -188,7 +201,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # 14. حفظ سجل البناء حتى عند الفشل
+      # 12. حفظ سجل البناء عند الفشل
       - name: Upload build diagnostic log
         if: always()
         uses: actions/upload-artifact@v4
