@@ -33,15 +33,27 @@ const String mapboxAccessToken =
 const String wayvoMapStyleDark = MapboxStyles.DARK;
 const String wayvoMapStyleLight = MapboxStyles.LIGHT;
 
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  
+  // تهيئة Firebase لمشروع BERAO
+  try {
+    await Firebase.initializeApp(
+      options: const FirebaseOptions(
+        apiKey: 'AIzaSyC8sTBTf9naTOGVRbqq1AO9ZkPfuJDzkAk',
+        appId: '1:634035315365:android:d9354ef8bf0b4b6bada34c',
+        messagingSenderId: '634035315365',
+        projectId: 'berao-45a5b',
+        storageBucket: 'berao-45a5b.firebasestorage.app',
+      ),
+    );
+  } catch (e) {
+    debugPrint('Firebase initialization error: $e');
+  }
 
-  await Firebase.initializeApp();
-
+  // تهيئة Mapbox
   if (mapboxAccessToken.isNotEmpty) {
-  
     MapboxOptions.setAccessToken(mapboxAccessToken);
   }
 
@@ -54,8 +66,10 @@ Future<void> main() async {
     ),
   );
 
+  // تشغيل التطبيق حتى لو تعذرت تهيئة Firebase
   runApp(const WayvoApp());
 }
+
 
 // ============================================================
 // APPLICATION
