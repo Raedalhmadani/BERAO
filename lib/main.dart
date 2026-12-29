@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:firebase_core/firebase_core.dart';
 // ============================================================
 // BERAO — SMART NAVIGATION
 // PART 1/5 — CORE, THEME, STATE, SETTINGS AND GPS
@@ -32,10 +33,15 @@ const String mapboxAccessToken =
 const String wayvoMapStyleDark = MapboxStyles.DARK;
 const String wayvoMapStyleLight = MapboxStyles.LIGHT;
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  
+
+  await Firebase.initializeApp();
+
   if (mapboxAccessToken.isNotEmpty) {
+  
     MapboxOptions.setAccessToken(mapboxAccessToken);
   }
 
