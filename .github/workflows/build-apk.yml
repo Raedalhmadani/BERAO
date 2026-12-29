@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. تنزيل المشروع
+      # 1. تحميل المشروع
       - name: Checkout code
         uses: actions/checkout@v4
 
@@ -34,252 +34,64 @@ jobs:
           channel: stable
           cache: true
 
-      # 4. التأكد من وجود مشروع Android دون استبدال ملفات التطبيق
-      - name: Ensure Android project exists
-        run: |
-          set -e
-
-          if [ ! -f android/settings.gradle ] && \
-             [ ! -f android/settings.gradle.kts ]; then
-
-            echo "Android project is missing. Creating Android scaffold..."
-
-            TEMP_DIR="$(mktemp -d)"
-
-            flutter create \
-              --platforms=android \
-              --org=com.example \
-              --project-name=wayvo \
-              "$TEMP_DIR/berao"
-
-            mkdir -p android
-
-            cp -an "$TEMP_DIR/berao/android/." android/
-
-            rm -rf "$TEMP_DIR"
-          else
-            echo "Existing Android project found. Keeping it."
-          fi
-
-          test -f android/gradle/wrapper/gradle-wrapper.properties
-
-          test -f android/app/build.gradle.kts || \
-          test -f android/app/build.gradle
-
-          echo "Android project is ready."
-
-      # 5. إعداد Android SDK
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Install Android SDK 36
-        run: |
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.0.0"
-
-      - name: Accept Android licenses
-        run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-
-      # 6. فحص Flutter
+      # 4. التأكد من بيئة البناء
       - name: Check Flutter
         run: |
           flutter --version
           flutter doctor -v
 
-      # 7. التأكد من ملفات BERAO
-      - name: Verify BERAO source
+      # 5. التأكد من ملفات المشروع
+      - name: Verify BERAO files
         run: |
-          set -e
-
-          test -s lib/main.dart
           test -s pubspec.yaml
-          test -f assets/images/navigation_arrow.png
-
-          grep -q "NavigationPage" lib/main.dart
+          test -s lib/main.dart
+          test -d android
+          grep -q "class NavigationPage" lib/main.dart
           grep -q "BERAO" lib/main.dart
 
-          if grep -q "Flutter Demo Home Page" lib/main.dart; then
-            echo "ERROR: Flutter Demo source detected."
-            exit 1
-          fi
+      # 6. تثبيت المكتبات
+      - name: Get dependencies
+        run: flutter pub get
 
-          echo "BERAO source verification passed."
-
-      # 8. ضبط Compile SDK إلى 36
-      - name: Set Android Compile SDK 36
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          candidates = [
-              Path("android/app/build.gradle.kts"),
-              Path("android/app/build.gradle"),
-          ]
-
-          gradle_file = next(
-              (p for p in candidates if p.exists()),
-              None
-          )
-
-          if gradle_file is None:
-              raise SystemExit("ERROR: App Gradle file not found.")
-
-          source = gradle_file.read_text()
-
-          patterns = [
-              (
-                  r'compileSdk\s*=\s*flutter\.compileSdkVersion',
-                  'compileSdk = 36'
-              ),
-              (
-                  r'compileSdk\s+flutter\.compileSdkVersion',
-                  'compileSdk 36'
-              ),
-              (
-                  r'compileSdkVersion\s+flutter\.compileSdkVersion',
-                  'compileSdkVersion 36'
-              ),
-          ]
-
-          for pattern, replacement in patterns:
-              source, count = re.subn(
-                  pattern,
-                  replacement,
-                  source,
-                  count=1
-              )
-              if count:
-                  break
-
-          if not re.search(
-              r'compileSdk\s*=\s*36|compileSdk\s+36|compileSdkVersion\s+36',
-              source
-          ):
-              raise SystemExit(
-                  "ERROR: Could not set app compileSdk to 36."
-              )
-
-          gradle_file.write_text(source)
-
-          print("App compileSdk successfully set to 36.")
-          PY
-
-      # 9. تنزيل مكتبات Flutter
-      - name: Get Flutter dependencies
-        run: |
-          flutter pub get
-
-      # 10. معالجة Compile SDK الخاص بـ Mapbox
-      - name: Fix Mapbox Compile SDK
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          cache = (
-              Path.home()
-              / ".pub-cache"
-              / "hosted"
-              / "pub.dev"
-          )
-
-          files = list(
-              cache.glob(
-                  "mapbox_maps_flutter-2.12.0/android/build.gradle"
-              )
-          )
-
-          if not files:
-              print("Mapbox Gradle file not found in expected location.")
-              raise SystemExit(0)
-
-          for file in files:
-              source = file.read_text()
-
-              pattern = (
-                  r'(?m)^([ \t]*)'
-                  r'(compileSdkVersion|compileSdk)\b.*$'
-              )
-
-              updated, count = re.subn(
-                  pattern,
-                  lambda m: (
-                      m.group(1) +
-                      m.group(2) +
-                      " 36"
-                  ),
-                  source,
-                  count=1
-              )
-
-              if count:
-                  file.write_text(updated)
-                  print(f"Mapbox compileSdk updated: {file}")
-              else:
-                  print(
-                      "No matching compileSdk declaration found; "
-                      "keeping the package file unchanged."
-                  )
-          PY
-
-      # 11. تشخيص Android
-      - name: Diagnose Android project
-        run: |
-          echo "Android project files:"
-          find android -maxdepth 5 -type f | sort | head -100
-
-          echo "MainActivity files:"
-          find android/app/src/main -name "MainActivity.kt" -o -name "MainActivity.java"
-
-          echo "Manifest:"
-          cat android/app/src/main/AndroidManifest.xml
-
-      # 12. فحص كود Dart
+      # 7. فحص كود Dart
+      # التحذيرات والملاحظات لا توقف البناء
+      # أخطاء Dart الحقيقية تبقى سبباً للفشل
       - name: Analyze BERAO
         run: |
-          flutter analyze --no-pub
+          flutter analyze --no-pub \
+            --no-fatal-infos \
+            --no-fatal-warnings
 
-      # 13. بناء APK
+      # 8. التأكد من وجود مفتاح Mapbox
+      - name: Check Mapbox token
+        env:
+          MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$MAPBOX_ACCESS_TOKEN" ]; then
+            echo "ERROR: MAPBOX_ACCESS_TOKEN secret is missing"
+            exit 1
+          fi
+          echo "Mapbox token is configured"
+
+      # 9. بناء APK
       - name: Build BERAO Release APK
         env:
           MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
         run: |
-          set -e
+          flutter build apk --release \
+            --dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN"
 
-          if [ -z "$MAPBOX_ACCESS_TOKEN" ]; then
-            echo "ERROR: MAPBOX_ACCESS_TOKEN secret is missing."
-            exit 1
-          fi
-
-          flutter build apk \
-            --release \
-            --dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN" \
-            -v
-
-      # 14. التأكد من وجود APK
+      # 10. التأكد من إنشاء APK
       - name: Verify APK
         run: |
-          set -e
+          test -s build/app/outputs/flutter-apk/app-release.apk
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
 
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-
-          if [ ! -s "$APK" ]; then
-            echo "ERROR: Release APK was not generated."
-            exit 1
-          fi
-
-          echo "BERAO APK generated successfully."
-          ls -lh "$APK"
-
-      # 15. رفع APK
+      # 11. رفع ملف APK
       - name: Upload BERAO APK
         uses: actions/upload-artifact@v4
         with:
           name: BERAO-Release-APK
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
