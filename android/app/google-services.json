@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "634035315365",
+    "project_id": "berao-45a5b",
+    "storage_bucket": "berao-45a5b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:634035315365:android:d9354ef8bf0b4b6bada34c",
+        "android_client_info": {
+          "package_name": "com.berao.navigation"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC8sTBTf9naTOGVRbqq1AO9ZkPfuJDzkAk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
