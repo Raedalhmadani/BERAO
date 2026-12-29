@@ -46,8 +46,7 @@ jobs:
           grep -q "class NavigationPage" lib/main.dart
           echo "BERAO source files verified."
 
-      # 5. إنشاء ملفات Android الناقصة فقط
-      # المحافظة على ملفات التطبيق الأصلية
+      # 5. إنشاء ملفات Android الناقصة والمحافظة على الموارد
       - name: Restore missing Android build files
         shell: bash
         run: |
@@ -63,25 +62,29 @@ jobs:
 
             mkdir -p "$BACKUP_DIR"
 
-            # حفظ مجلد source بالكامل
+            # حفظ ملفات التطبيق الأصلية
             cp -a android/app/src/main/. "$BACKUP_DIR/"
 
-            # إنشاء مشروع Android حديث في مجلد مؤقت
+            # إنشاء هيكل Android حديث
             flutter create \
               --platforms=android \
               --org=com.example \
               --project-name=wayvo \
               "$TEMP_DIR/berao"
 
-            # إضافة ملفات البناء الجديدة دون حذف ملفات المشروع
+            # إضافة ملفات البناء الجديدة
             cp -a "$TEMP_DIR/berao/android/." android/
 
-            # استعادة ملفات التطبيق الأصلية
-            rm -rf android/app/src/main
+            # دمج ملفات التطبيق الأصلية دون حذف موارد Flutter
             mkdir -p android/app/src/main
             cp -a "$BACKUP_DIR/." android/app/src/main/
 
-            echo "Original Android source restored."
+            # التحقق من بقاء الموارد
+            test -d android/app/src/main/res
+            test -f android/app/src/main/AndroidManifest.xml
+
+            echo "Original Android source merged successfully."
+
           else
             echo "Existing Android Gradle configuration found."
           fi
