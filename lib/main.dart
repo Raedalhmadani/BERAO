@@ -11,6 +11,7 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 // ============================================================
 // BERAO — SMART NAVIGATION
 // PART 1/5 — CORE, THEME, STATE, SETTINGS AND GPS
@@ -100,7 +101,7 @@ class WayvoApp extends StatelessWidget {
           centerTitle: false,
         ),
       ),
-      home: const NavigationPage(),
+      home: const AuthGate(),
     );
   }
 }
@@ -5590,4 +5591,326 @@ Widget build(BuildContext context) {
 // ============================================================
 // END PART 5/5
 // ============================================================
+}
+// ==========================================
+// BERAO - FIREBASE AUTHENTICATION
+// ==========================================
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            backgroundColor: wayvoBackground,
+            body: Center(
+              child: CircularProgressIndicator(
+                color: wayvoGreen,
+              ),
+            ),
+          );
+        }
+
+        if (snapshot.hasData) {
+          return const NavigationPage();
+        }
+
+        return const BeraoLoginPage();
+      },
+    );
+  }
+}
+
+class BeraoLoginPage extends StatefulWidget {
+  const BeraoLoginPage({super.key});
+
+  @override
+  State<BeraoLoginPage> createState() => _BeraoLoginPageState();
+}
+
+class _BeraoLoginPageState extends State<BeraoLoginPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+
+  bool _isLogin = true;
+  bool _loading = false;
+  bool _hidePassword = true;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _loading = true);
+
+    try {
+      final email = _emailController.text.trim();
+      final password = _passwordController.text;
+
+      if (_isLogin) {
+        await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+      } else {
+        await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      String message;
+
+      switch (e.code) {
+        case 'user-not-found':
+          message = 'لا يوجد حساب بهذا البريد الإلكتروني';
+          break;
+        case 'wrong-password':
+        case 'invalid-credential':
+          message = 'البريد الإلكتروني أو كلمة المرور غير صحيحة';
+          break;
+        case 'email-already-in-use':
+          message = 'هذا البريد الإلكتروني مستخدم مسبقاً';
+          break;
+        case 'weak-password':
+          message = 'كلمة المرور ضعيفة، استخدم 6 أحرف على الأقل';
+          break;
+        case 'invalid-email':
+          message = 'البريد الإلكتروني غير صحيح';
+          break;
+        default:
+          message = e.message ?? 'حدث خطأ، حاول مرة أخرى';
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message)),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تعذر الاتصال، تحقق من الإنترنت وإعدادات Firebase'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _resetPassword() async {
+    final email = _emailController.text.trim();
+
+    if (email.isEmpty || !email.contains('@')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('أدخل بريدك الإلكتروني أولاً'),
+        ),
+      );
+      return;
+    }
+
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تم إرسال رابط استعادة كلمة المرور إلى بريدك'),
+          ),
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message ?? 'تعذر إرسال الرابط')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: wayvoBackground,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(
+                    Icons.navigation_rounded,
+                    color: wayvoGreen,
+                    size: 75,
+                  ),
+                  const SizedBox(height: 15),
+                  const Text(
+                    'BERAO',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: wayvoWhite,
+                      fontSize: 32,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    _isLogin
+                        ? 'تسجيل الدخول إلى حسابك'
+                        : 'إنشاء حساب جديد',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: wayvoMuted,
+                      fontSize: 18,
+                    ),
+                  ),
+                  const SizedBox(height: 35),
+
+                  TextFormField(
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(color: wayvoWhite),
+                    decoration: InputDecoration(
+                      labelText: 'البريد الإلكتروني',
+                      labelStyle: const TextStyle(color: wayvoMuted),
+                      prefixIcon: const Icon(
+                        Icons.email_outlined,
+                        color: wayvoGreen,
+                      ),
+                      filled: true,
+                      fillColor: wayvoCard,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    validator: (value) {
+                      if (value == null ||
+                          !value.trim().contains('@')) {
+                        return 'أدخل بريداً إلكترونياً صحيحاً';
+                      }
+                      return null;
+                    },
+                  ),
+
+                  const SizedBox(height: 18),
+
+                  TextFormField(
+                    controller: _passwordController,
+                    obscureText: _hidePassword,
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(color: wayvoWhite),
+                    decoration: InputDecoration(
+                      labelText: 'كلمة المرور',
+                      labelStyle: const TextStyle(color: wayvoMuted),
+                      prefixIcon: const Icon(
+                        Icons.lock_outline,
+                        color: wayvoGreen,
+                      ),
+                      suffixIcon: IconButton(
+                        onPressed: () {
+                          setState(() {
+                            _hidePassword = !_hidePassword;
+                          });
+                        },
+                        icon: Icon(
+                          _hidePassword
+                              ? Icons.visibility
+                              : Icons.visibility_off,
+                          color: wayvoGreen,
+                        ),
+                      ),
+                      filled: true,
+                      fillColor: wayvoCard,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    validator: (value) {
+                      if (value == null || value.length < 6) {
+                        return 'كلمة المرور يجب أن تكون 6 أحرف على الأقل';
+                      }
+                      return null;
+                    },
+                  ),
+
+                  if (_isLogin)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: _resetPassword,
+                        child: const Text(
+                          'نسيت كلمة المرور؟',
+                          style: TextStyle(color: wayvoGreen),
+                        ),
+                      ),
+                    ),
+
+                  const SizedBox(height: 20),
+
+                  SizedBox(
+                    height: 55,
+                    child: ElevatedButton(
+                      onPressed: _loading ? null : _submit,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: wayvoGreen,
+                        foregroundColor: wayvoBackground,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: _loading
+                          ? const CircularProgressIndicator(
+                              color: wayvoBackground,
+                            )
+                          : Text(
+                              _isLogin ? 'تسجيل الدخول' : 'إنشاء الحساب',
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 15),
+
+                  TextButton(
+                    onPressed: _loading
+                        ? null
+                        : () {
+                            setState(() => _isLogin = !_isLogin);
+                          },
+                    child: Text(
+                      _isLogin
+                          ? 'ليس لديك حساب؟ أنشئ حساباً جديداً'
+                          : 'لديك حساب بالفعل؟ سجل الدخول',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: wayvoGreen),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
