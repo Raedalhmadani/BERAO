@@ -127,7 +127,6 @@ jobs:
       - name: Get Flutter dependencies
         run: flutter pub get
 
-      # إعداد مفتاح التوقيع الدائم
       - name: Configure permanent Android signing
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -146,7 +145,9 @@ jobs:
             exit 1
           fi
 
-          echo "$KEYSTORE_BASE64" | base64 --decode \
+          KEYSTORE_BASE64_CLEAN="$(printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]')"
+
+          printf '%s' "$KEYSTORE_BASE64_CLEAN" | base64 --decode \
             > android/app/berao-release.jks
 
           test -s android/app/berao-release.jks
@@ -160,7 +161,6 @@ jobs:
 
           echo "Permanent signing keystore configured."
 
-      # ربط Gradle بمفتاح التوقيع
       - name: Apply release signing configuration
         shell: bash
         run: |
@@ -168,29 +168,72 @@ jobs:
 
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
-          kts = Path("android/app/build.gradle.kts")
-          groovy = Path("android/app/build.gradle")
+          p = Path("android/app/build.gradle.kts")
 
-          if kts.exists():
-              p = kts
-              text = p.read_text()
+          if not p.exists():
+              raise SystemExit("Expected build.gradle.kts was not found.")
 
-              if "import java.util.Properties" not in text:
-                  text = "import java.util.Properties\n" + text
+          text = p.read_text()
 
+          # Remove misplaced Properties imports.
+          text = re.sub(
+              r'(?m)^\s*import java\.util\.Properties\s*\n',
+              '',
+              text
+          )
+
+          # Find the end of the plugins block.
+          match = re.search(r'(?m)^plugins\s*\{', text)
+          if not match:
+              raise SystemExit("Gradle plugins block was not found.")
+
+          depth = 0
+          end = None
+
+          for i in range(match.start(), len(text)):
+              if text[i] == "{":
+                  depth += 1
+              elif text[i] == "}":
+                  depth -= 1
+                  if depth == 0:
+                      end = i + 1
+                      break
+
+          if end is None:
+              raise SystemExit("Could not locate the end of plugins block.")
+
+          # Define signing properties AFTER plugins block.
+          if "val keystoreProperties =" not in text:
               properties = """
-          val keystoreProperties = Properties()
+
+          val keystoreProperties = java.util.Properties()
           val keystorePropertiesFile = rootProject.file("key.properties")
+          require(keystorePropertiesFile.exists()) {
+              "Android signing key.properties is missing."
+          }
           keystoreProperties.load(keystorePropertiesFile.inputStream())
 
           """
+              text = text[:end] + properties + text[end:]
 
-              if "val keystoreProperties =" not in text:
-                  text = properties + text
+          # Locate Android block and its buildTypes block.
+          android_match = re.search(r'(?m)^android\s*\{', text)
+          if not android_match:
+              raise SystemExit("Android block was not found.")
 
-              signing = """
-              signingConfigs {
+          build_match = re.search(
+              r'(?m)^\s*buildTypes\s*\{',
+              text[android_match.end():]
+          )
+
+          if not build_match:
+              raise SystemExit("buildTypes block was not found.")
+
+          build_pos = android_match.end() + build_match.start()
+
+          signing = """    signingConfigs {
                   create("release") {
                       keyAlias = keystoreProperties["keyAlias"] as String
                       keyPassword = keystoreProperties["keyPassword"] as String
@@ -201,65 +244,20 @@ jobs:
 
           """
 
-              if 'create("release")' not in text:
-                  text = text.replace("    buildTypes {", signing + "    buildTypes {")
+          if 'create("release")' not in text:
+              text = text[:build_pos] + signing + text[build_pos:]
 
-              text = text.replace(
-                  'signingConfig = signingConfigs.getByName("debug")',
-                  'signingConfig = signingConfigs.getByName("release")'
-              )
+          # Use permanent signing for the release build.
+          text = text.replace(
+              'signingConfig = signingConfigs.getByName("debug")',
+              'signingConfig = signingConfigs.getByName("release")'
+          )
 
-              if 'signingConfig = signingConfigs.getByName("release")' not in text:
-                  raise SystemExit("Release signing configuration was not applied.")
+          if 'signingConfig = signingConfigs.getByName("release")' not in text:
+              raise SystemExit("Release signing assignment was not found.")
 
-              p.write_text(text)
-
-          elif groovy.exists():
-              p = groovy
-              text = p.read_text()
-
-              if "import java.util.Properties" not in text:
-                  text = "import java.util.Properties\n" + text
-
-              properties = """
-          def keystoreProperties = new Properties()
-          def keystorePropertiesFile = rootProject.file("key.properties")
-          keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-
-          """
-
-              if "def keystoreProperties =" not in text:
-                  text = properties + text
-
-              signing = """
-              signingConfigs {
-                  release {
-                      keyAlias keystoreProperties['keyAlias']
-                      keyPassword keystoreProperties['keyPassword']
-                      storeFile file(keystoreProperties['storeFile'])
-                      storePassword keystoreProperties['storePassword']
-                  }
-              }
-
-          """
-
-              if "release {" not in text or "signingConfigs" not in text:
-                  text = text.replace("    buildTypes {", signing + "    buildTypes {")
-
-              text = text.replace(
-                  "signingConfig signingConfigs.debug",
-                  "signingConfig signingConfigs.release"
-              )
-
-              if "signingConfig signingConfigs.release" not in text:
-                  raise SystemExit("Release signing configuration was not applied.")
-
-              p.write_text(text)
-
-          else:
-              raise SystemExit("Android Gradle file not found.")
-
-          print("Release signing configuration applied.")
+          p.write_text(text)
+          print("Kotlin Gradle release signing configured correctly.")
           PY
 
       - name: Check Mapbox token
