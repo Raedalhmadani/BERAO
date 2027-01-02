@@ -34,7 +34,7 @@ jobs:
       - name: Verify BERAO source
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
           test -s pubspec.yaml
           test -s lib/main.dart
           test -s assets/images/navigation_arrow.png
@@ -45,7 +45,7 @@ jobs:
       - name: Restore missing Android build files
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
           if [ ! -f android/app/build.gradle.kts ] && \
              [ ! -f android/app/build.gradle ]; then
@@ -68,47 +68,69 @@ jobs:
           fi
 
           test -f android/app/build.gradle.kts || \
-          test -f android/app/build.gradle
+            test -f android/app/build.gradle
 
       - name: Configure Android SDK
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
           python3 - <<'PY'
           from pathlib import Path
           import re
 
-          for path in [
+          files = [
               Path("android/app/build.gradle.kts"),
               Path("android/app/build.gradle")
-          ]:
-              if not path.exists():
-                  continue
+          ]
 
-              text = path.read_text()
+          gradle_file = next((p for p in files if p.exists()), None)
 
-              if path.suffix == ".kts":
-                  text = re.sub(
-                      r'(?m)^(\s*compileSdk\s*=\s*).*$',
-                      r'\g<1>36',
-                      text
-                  )
-              else:
-                  text = re.sub(
-                      r'(?m)^(\s*compileSdk\s+).*$',
-                      r'\g<1>36',
-                      text
-                  )
+          if gradle_file is None:
+              raise SystemExit("Android Gradle file not found.")
 
-              path.write_text(text)
-              print(f"Configured {path}")
+          text = gradle_file.read_text()
+
+          if gradle_file.suffix == ".kts":
+              pattern = r'(?m)^(\s*compileSdk\s*=\s*)\d+\s*$'
+              replacement = r'\g<1>36'
+          else:
+              pattern = r'(?m)^(\s*compileSdk\s+)\d+\s*$'
+              replacement = r'\g<1>36'
+
+          text, count = re.subn(
+              pattern,
+              replacement,
+              text,
+              count=1
+          )
+
+          if count == 0:
+              raise SystemExit("compileSdk declaration not found.")
+
+          gradle_file.write_text(text)
+          print("compileSdk configured to 36.")
+
           PY
+
+      - name: Configure Gradle compatibility
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          PROPS="android/gradle.properties"
+          touch "$PROPS"
+
+          if ! grep -q '^android.newDsl=' "$PROPS"; then
+            echo 'android.newDsl=false' >> "$PROPS"
+          fi
+
+          echo "Gradle compatibility configured."
 
       - name: Verify Android configuration
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
           MANIFEST="android/app/src/main/AndroidManifest.xml"
 
@@ -117,7 +139,8 @@ jobs:
           grep -q 'android:value="2"' "$MANIFEST"
 
           MAIN_ACTIVITY="$(find android/app/src/main \
-            -name MainActivity.kt -o -name MainActivity.java | head -n 1)"
+            \( -name MainActivity.kt -o -name MainActivity.java \) \
+            -print -quit)"
 
           test -n "$MAIN_ACTIVITY"
           grep -q 'FlutterActivity' "$MAIN_ACTIVITY"
@@ -135,7 +158,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
           if [ -z "$KEYSTORE_BASE64" ] || \
              [ -z "$KEYSTORE_PASSWORD" ] || \
@@ -145,7 +168,9 @@ jobs:
             exit 1
           fi
 
-          KEYSTORE_BASE64_CLEAN="$(printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]')"
+          KEYSTORE_BASE64_CLEAN="$(
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]'
+          )"
 
           printf '%s' "$KEYSTORE_BASE64_CLEAN" | base64 --decode \
             > android/app/berao-release.jks
@@ -164,7 +189,7 @@ jobs:
       - name: Apply release signing configuration
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
           python3 - <<'PY'
           from pathlib import Path
@@ -172,23 +197,28 @@ jobs:
 
           p = Path("android/app/build.gradle.kts")
 
-          if not p.exists():
-              raise SystemExit("Expected build.gradle.kts was not found.")
+          if not p.is_file():
+              raise SystemExit("build.gradle.kts not found.")
 
           text = p.read_text()
-          # Remove any Properties import line safely.
-          text = "\n".join(
-              line for line in text.splitlines()
-              if line.strip() != "import java.util.Properties"
-          ) + "\n"
 
-          # Find the end of the plugins block.
+          # Properties import must be at the top of Kotlin Gradle file.
+          text = re.sub(
+              r'(?m)^\s*import\s+java\.util\.Properties\s*\n',
+              '',
+              text
+          )
+
+          text = "import java.util.Properties\n" + text.lstrip("\n")
+
+          # Locate plugins block.
           match = re.search(r'(?m)^plugins\s*\{', text)
+
           if not match:
-              raise SystemExit("Gradle plugins block was not found.")
+              raise SystemExit("Gradle plugins block not found.")
 
           depth = 0
-          end = None
+          plugins_end = None
 
           for i in range(match.start(), len(text)):
               if text[i] == "{":
@@ -196,30 +226,33 @@ jobs:
               elif text[i] == "}":
                   depth -= 1
                   if depth == 0:
-                      end = i + 1
+                      plugins_end = i + 1
                       break
 
-          if end is None:
-              raise SystemExit("Could not locate the end of plugins block.")
+          if plugins_end is None:
+              raise SystemExit("Could not locate plugins block.")
 
-          # Define signing properties AFTER plugins block.
-          if "val keystoreProperties =" not in text:
-              properties = """
-
-          val keystoreProperties = java.util.Properties()
+          properties = """
+          
+          val keystoreProperties = Properties()
           val keystorePropertiesFile = rootProject.file("key.properties")
-          require(keystorePropertiesFile.exists()) {
+
+          require(keystorePropertiesFile.isFile) {
               "Android signing key.properties is missing."
           }
+
           keystoreProperties.load(keystorePropertiesFile.inputStream())
 
           """
-              text = text[:end] + properties + text[end:]
 
-          # Locate Android block and its buildTypes block.
+          if "val keystoreProperties =" not in text:
+              text = text[:plugins_end] + properties + text[plugins_end:]
+
+          # Find android block.
           android_match = re.search(r'(?m)^android\s*\{', text)
+
           if not android_match:
-              raise SystemExit("Android block was not found.")
+              raise SystemExit("Android block not found.")
 
           build_match = re.search(
               r'(?m)^\s*buildTypes\s*\{',
@@ -227,7 +260,7 @@ jobs:
           )
 
           if not build_match:
-              raise SystemExit("buildTypes block was not found.")
+              raise SystemExit("buildTypes block not found.")
 
           build_pos = android_match.end() + build_match.start()
 
@@ -245,17 +278,50 @@ jobs:
           if 'create("release")' not in text:
               text = text[:build_pos] + signing + text[build_pos:]
 
-          # Use permanent signing for the release build.
-          text = text.replace(
-              'signingConfig = signingConfigs.getByName("debug")',
-              'signingConfig = signingConfigs.getByName("release")'
+          # Find release build type and set signing configuration.
+          release_match = re.search(
+              r'(?m)^\s*(?:getByName|create)\("release"\)\s*\{',
+              text
           )
 
-          if 'signingConfig = signingConfigs.getByName("release")' not in text:
-              raise SystemExit("Release signing assignment was not found.")
+          if not release_match:
+              raise SystemExit("Release build type not found.")
+
+          brace = text.find("{", release_match.start())
+          depth = 0
+          release_end = None
+
+          for i in range(brace, len(text)):
+              if text[i] == "{":
+                  depth += 1
+              elif text[i] == "}":
+                  depth -= 1
+                  if depth == 0:
+                      release_end = i
+                      break
+
+          if release_end is None:
+              raise SystemExit("Release build type closing brace not found.")
+
+          body = text[brace + 1:release_end]
+
+          body = re.sub(
+              r'(?m)^\s*signingConfig\s*=.*(?:\n|$)',
+              '',
+              body
+          )
+
+          body = (
+              body.rstrip()
+              + '\n        signingConfig = signingConfigs.getByName("release")\n    '
+          )
+
+          text = text[:brace + 1] + body + text[release_end:]
 
           p.write_text(text)
-          print("Kotlin Gradle release signing configured correctly.")
+
+          print("Permanent release signing configured successfully.")
+
           PY
 
       - name: Check Mapbox token
@@ -263,11 +329,13 @@ jobs:
           MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
+
           if [ -z "$MAPBOX_ACCESS_TOKEN" ]; then
             echo "ERROR: MAPBOX_ACCESS_TOKEN is missing."
             exit 1
           fi
+
           echo "Mapbox token configured."
 
       - name: Analyze BERAO
@@ -290,7 +358,7 @@ jobs:
       - name: Verify APK signature
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
           APK="build/app/outputs/flutter-apk/app-release.apk"
 
