@@ -70,7 +70,69 @@ jobs:
           test -f android/app/build.gradle.kts || \
             test -f android/app/build.gradle
 
-      # FIX: يدعم compileSdk الرقمي وقيمة Flutter الافتراضية
+      - name: Pin compatible Android Gradle versions
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          settings = Path("android/settings.gradle.kts")
+
+          if not settings.exists():
+              settings = Path("android/settings.gradle")
+
+          if not settings.exists():
+              raise SystemExit("Android settings.gradle file not found.")
+
+          text = settings.read_text()
+
+          pattern = (
+              r'(id\(["\']com\.android\.application["\']\)'
+              r'\s+version\s+["\'])[^"\']+(["\'])'
+          )
+
+          updated, count = re.subn(
+              pattern,
+              r'\g<1>8.11.1\2',
+              text,
+              count=1
+          )
+
+          if count == 0:
+              raise SystemExit(
+                  "Could not locate Android application plugin version."
+              )
+
+          settings.write_text(updated)
+
+          wrapper = Path(
+              "android/gradle/wrapper/gradle-wrapper.properties"
+          )
+
+          if not wrapper.exists():
+              raise SystemExit("Gradle wrapper properties not found.")
+
+          wrapper_text = wrapper.read_text()
+
+          wrapper_text, count = re.subn(
+              r'(?m)^distributionUrl=.*$',
+              r'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.13-all.zip',
+              wrapper_text,
+              count=1
+          )
+
+          if count == 0:
+              raise SystemExit("Gradle distributionUrl not found.")
+
+          wrapper.write_text(wrapper_text)
+
+          print("Android Gradle Plugin pinned to 8.11.1.")
+          print("Gradle wrapper pinned to 8.13.")
+          PY
+
       - name: Configure Android SDK
         shell: bash
         run: |
@@ -104,27 +166,11 @@ jobs:
           )
 
           if count == 0:
-              raise SystemExit(
-                  "Could not locate compileSdk declaration."
-              )
+              raise SystemExit("Could not locate compileSdk declaration.")
 
           gradle_file.write_text(text)
-          print("compileSdk successfully configured to 36.")
+          print("compileSdk configured to 36.")
           PY
-
-      - name: Configure Gradle compatibility
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          PROPS="android/gradle.properties"
-          touch "$PROPS"
-
-          if ! grep -q '^android.newDsl=' "$PROPS"; then
-            echo 'android.newDsl=false' >> "$PROPS"
-          fi
-
-          echo "Gradle compatibility configured."
 
       - name: Verify Android configuration
         shell: bash
@@ -201,36 +247,37 @@ jobs:
 
           text = p.read_text()
 
+          # Add Properties import once, at the beginning.
           text = re.sub(
-              r'(?m)^\s*import\s+java\.util\.Properties\s*\n',
+              r'(?m)^import\s+java\.util\.Properties\s*\n',
               '',
               text
           )
 
           text = "import java.util.Properties\n" + text.lstrip("\n")
 
-          match = re.search(r'(?m)^plugins\s*\{', text)
+          # Find the end of the plugins block.
+          plugins_match = re.search(r'(?m)^plugins\s*\{', text)
 
-          if not match:
+          if not plugins_match:
               raise SystemExit("Gradle plugins block not found.")
 
-          depth = 0
-          plugins_end = None
+          def find_block_end(source, opening_brace):
+              depth = 0
+              for index in range(opening_brace, len(source)):
+                  if source[index] == "{":
+                      depth += 1
+                  elif source[index] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          return index
+              raise SystemExit("Could not find closing block.")
 
-          for i in range(match.start(), len(text)):
-              if text[i] == "{":
-                  depth += 1
-              elif text[i] == "}":
-                  depth -= 1
-                  if depth == 0:
-                      plugins_end = i + 1
-                      break
-
-          if plugins_end is None:
-              raise SystemExit("Could not locate plugins block.")
+          plugins_brace = text.find("{", plugins_match.start())
+          plugins_end = find_block_end(text, plugins_brace)
 
           properties = """
-          
+
           val keystoreProperties = Properties()
           val keystorePropertiesFile = rootProject.file("key.properties")
 
@@ -243,24 +290,29 @@ jobs:
           """
 
           if "val keystoreProperties =" not in text:
-              text = text[:plugins_end] + properties + text[plugins_end:]
+              text = text[:plugins_end + 1] + properties + text[plugins_end + 1:]
 
+          # Find android block.
           android_match = re.search(r'(?m)^android\s*\{', text)
 
           if not android_match:
               raise SystemExit("Android block not found.")
 
-          build_match = re.search(
-              r'(?m)^\s*buildTypes\s*\{',
-              text[android_match.end():]
+          android_brace = text.find("{", android_match.start())
+          android_end = find_block_end(text, android_brace)
+
+          android_body = text[android_brace + 1:android_end]
+
+          # Remove any previous release signing block to avoid duplicates.
+          android_body = re.sub(
+              r'(?s)\n\s*signingConfigs\s*\{.*?\n\s*\}\s*(?=\n)',
+              '\n',
+              android_body,
+              count=1
           )
 
-          if not build_match:
-              raise SystemExit("buildTypes block not found.")
-
-          build_pos = android_match.end() + build_match.start()
-
-          signing = """    signingConfigs {
+          signing_block = """
+              signingConfigs {
                   create("release") {
                       keyAlias = keystoreProperties["keyAlias"] as String
                       keyPassword = keystoreProperties["keyPassword"] as String
@@ -271,51 +323,98 @@ jobs:
 
           """
 
-          if 'create("release")' not in text:
-              text = text[:build_pos] + signing + text[build_pos:]
+          build_types_match = re.search(
+              r'(?m)^\s*buildTypes\s*\{',
+              android_body
+          )
+
+          if not build_types_match:
+              raise SystemExit("buildTypes block not found.")
+
+          # Add signingConfigs before buildTypes.
+          android_body = (
+              android_body[:build_types_match.start()]
+              + signing_block
+              + android_body[build_types_match.start():]
+          )
+
+          # Find buildTypes after insertion.
+          build_types_match = re.search(
+              r'(?m)^\s*buildTypes\s*\{',
+              android_body
+          )
+
+          build_types_brace = android_body.find(
+              "{",
+              build_types_match.start()
+          )
+
+          build_types_end = find_block_end(
+              android_body,
+              build_types_brace
+          )
+
+          build_types_body = android_body[
+              build_types_brace + 1:build_types_end
+          ]
 
           release_match = re.search(
               r'(?m)^\s*(?:getByName|create)\("release"\)\s*\{',
-              text
+              build_types_body
           )
 
           if not release_match:
-              raise SystemExit("Release build type not found.")
+              raise SystemExit(
+                  "Release build type not found inside buildTypes."
+              )
 
-          brace = text.find("{", release_match.start())
-          depth = 0
-          release_end = None
+          release_brace = build_types_body.find(
+              "{",
+              release_match.start()
+          )
 
-          for i in range(brace, len(text)):
-              if text[i] == "{":
-                  depth += 1
-              elif text[i] == "}":
-                  depth -= 1
-                  if depth == 0:
-                      release_end = i
-                      break
+          release_end = find_block_end(
+              build_types_body,
+              release_brace
+          )
 
-          if release_end is None:
-              raise SystemExit("Release build type closing brace not found.")
+          release_body = build_types_body[
+              release_brace + 1:release_end
+          ]
 
-          body = text[brace + 1:release_end]
-
-          body = re.sub(
+          # Remove previous signingConfig lines and add the correct one.
+          release_body = re.sub(
               r'(?m)^\s*signingConfig\s*=.*(?:\n|$)',
               '',
-              body
+              release_body
           )
 
-          body = (
-              body.rstrip()
-              + '\n        signingConfig = signingConfigs.getByName("release")\n    '
+          release_body = (
+              release_body.rstrip()
+              + '\n            signingConfig = signingConfigs.getByName("release")\n        '
           )
 
-          text = text[:brace + 1] + body + text[release_end:]
+          build_types_body = (
+              build_types_body[:release_brace + 1]
+              + release_body
+              + build_types_body[release_end:]
+          )
+
+          android_body = (
+              android_body[:build_types_brace + 1]
+              + build_types_body
+              + android_body[build_types_end:]
+          )
+
+          text = (
+              text[:android_brace + 1]
+              + android_body
+              + text[android_end:]
+          )
 
           p.write_text(text)
 
-          print("Permanent release signing configured successfully.")
+          print("Release signing configuration applied.")
           PY
 
       - name: Check Mapbox token
@@ -357,7 +456,6 @@ jobs:
           APK="build/app/outputs/flutter-apk/app-release.apk"
 
           test -s "$APK"
-
           apksigner verify --verbose --print-certs "$APK"
 
           echo "APK signature verified."
