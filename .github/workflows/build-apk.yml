@@ -70,6 +70,7 @@ jobs:
           test -f android/app/build.gradle.kts || \
             test -f android/app/build.gradle
 
+      # FIX: يدعم compileSdk الرقمي وقيمة Flutter الافتراضية
       - name: Configure Android SDK
         shell: bash
         run: |
@@ -79,23 +80,20 @@ jobs:
           from pathlib import Path
           import re
 
-          files = [
-              Path("android/app/build.gradle.kts"),
-              Path("android/app/build.gradle")
-          ]
+          gradle_file = Path("android/app/build.gradle.kts")
 
-          gradle_file = next((p for p in files if p.exists()), None)
-
-          if gradle_file is None:
-              raise SystemExit("Android Gradle file not found.")
-
-          text = gradle_file.read_text()
-
-          if gradle_file.suffix == ".kts":
-              pattern = r'(?m)^(\s*compileSdk\s*=\s*)\d+\s*$'
+          if gradle_file.exists():
+              text = gradle_file.read_text()
+              pattern = r'(?m)^(\s*compileSdk\s*=\s*).*$'
               replacement = r'\g<1>36'
           else:
-              pattern = r'(?m)^(\s*compileSdk\s+)\d+\s*$'
+              gradle_file = Path("android/app/build.gradle")
+
+              if not gradle_file.exists():
+                  raise SystemExit("Android Gradle file not found.")
+
+              text = gradle_file.read_text()
+              pattern = r'(?m)^(\s*compileSdk\s+).*$'
               replacement = r'\g<1>36'
 
           text, count = re.subn(
@@ -106,11 +104,12 @@ jobs:
           )
 
           if count == 0:
-              raise SystemExit("compileSdk declaration not found.")
+              raise SystemExit(
+                  "Could not locate compileSdk declaration."
+              )
 
           gradle_file.write_text(text)
-          print("compileSdk configured to 36.")
-
+          print("compileSdk successfully configured to 36.")
           PY
 
       - name: Configure Gradle compatibility
@@ -202,7 +201,6 @@ jobs:
 
           text = p.read_text()
 
-          # Properties import must be at the top of Kotlin Gradle file.
           text = re.sub(
               r'(?m)^\s*import\s+java\.util\.Properties\s*\n',
               '',
@@ -211,7 +209,6 @@ jobs:
 
           text = "import java.util.Properties\n" + text.lstrip("\n")
 
-          # Locate plugins block.
           match = re.search(r'(?m)^plugins\s*\{', text)
 
           if not match:
@@ -248,7 +245,6 @@ jobs:
           if "val keystoreProperties =" not in text:
               text = text[:plugins_end] + properties + text[plugins_end:]
 
-          # Find android block.
           android_match = re.search(r'(?m)^android\s*\{', text)
 
           if not android_match:
@@ -278,7 +274,6 @@ jobs:
           if 'create("release")' not in text:
               text = text[:build_pos] + signing + text[build_pos:]
 
-          # Find release build type and set signing configuration.
           release_match = re.search(
               r'(?m)^\s*(?:getByName|create)\("release"\)\s*\{',
               text
@@ -321,7 +316,6 @@ jobs:
           p.write_text(text)
 
           print("Permanent release signing configured successfully.")
-
           PY
 
       - name: Check Mapbox token
