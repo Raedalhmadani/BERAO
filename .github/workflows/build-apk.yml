@@ -176,13 +176,11 @@ jobs:
               raise SystemExit("Expected build.gradle.kts was not found.")
 
           text = p.read_text()
-
-          # Remove misplaced Properties imports.
-          text = re.sub(
-              r'(?m)^\s*import java\.util\.Properties\s*\n',
-              '',
-              text
-          )
+          # Remove any Properties import line safely.
+          text = "\n".join(
+              line for line in text.splitlines()
+              if line.strip() != "import java.util.Properties"
+          ) + "\n"
 
           # Find the end of the plugins block.
           match = re.search(r'(?m)^plugins\s*\{', text)
