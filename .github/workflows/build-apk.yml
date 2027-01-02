@@ -469,6 +469,7 @@ jobs:
             --dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN" \
             -v 2>&1 | tee build-log.txt
 
+      
       - name: Verify APK signature
         shell: bash
         run: |
@@ -477,9 +478,20 @@ jobs:
           APK="build/app/outputs/flutter-apk/app-release.apk"
 
           test -s "$APK"
-          apksigner verify --verbose --print-certs "$APK"
 
-          echo "APK signature verified."
+          echo "Installing Android Build Tools..."
+          sdkmanager "build-tools;36.0.0"
+
+          APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
+
+          if [ ! -x "$APKSIGNER" ]; then
+            echo "ERROR: apksigner was not found."
+            exit 1
+          fi
+
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+          echo "APK signature verified successfully."
 
       - name: Upload BERAO APK
         uses: actions/upload-artifact@v4
