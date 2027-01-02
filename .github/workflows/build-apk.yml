@@ -80,7 +80,6 @@ jobs:
           import re
 
           settings = Path("android/settings.gradle.kts")
-
           if not settings.exists():
               settings = Path("android/settings.gradle")
 
@@ -119,7 +118,7 @@ jobs:
 
           wrapper_text, count = re.subn(
               r'(?m)^distributionUrl=.*$',
-              r'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.13-all.zip',
+              r'distributionUrl=https\://services.gradle.org/distributions/gradle-8.13-all.zip',
               wrapper_text,
               count=1
           )
@@ -243,40 +242,58 @@ jobs:
           p = Path("android/app/build.gradle.kts")
 
           if not p.is_file():
-              raise SystemExit("build.gradle.kts not found.")
+              raise SystemExit("ERROR: build.gradle.kts not found.")
 
           text = p.read_text()
 
-          # Add Properties import once, at the beginning.
+          # Add Properties import once.
           text = re.sub(
               r'(?m)^import\s+java\.util\.Properties\s*\n',
               '',
               text
           )
+          text = "import java.util.Properties\n" + text.lstrip()
 
-          text = "import java.util.Properties\n" + text.lstrip("\n")
-
-          # Find the end of the plugins block.
-          plugins_match = re.search(r'(?m)^plugins\s*\{', text)
-
-          if not plugins_match:
-              raise SystemExit("Gradle plugins block not found.")
-
-          def find_block_end(source, opening_brace):
+          # Find a balanced Kotlin block.
+          def block_end(source, opening):
               depth = 0
-              for index in range(opening_brace, len(source)):
-                  if source[index] == "{":
+              in_string = False
+              escaped = False
+
+              for i in range(opening, len(source)):
+                  ch = source[i]
+
+                  if in_string:
+                      if escaped:
+                          escaped = False
+                      elif ch == "\\":
+                          escaped = True
+                      elif ch == '"':
+                          in_string = False
+                      continue
+
+                  if ch == '"':
+                      in_string = True
+                  elif ch == "{":
                       depth += 1
-                  elif source[index] == "}":
+                  elif ch == "}":
                       depth -= 1
                       if depth == 0:
-                          return index
-              raise SystemExit("Could not find closing block.")
+                          return i
 
-          plugins_brace = text.find("{", plugins_match.start())
-          plugins_end = find_block_end(text, plugins_brace)
+              raise SystemExit("ERROR: Unclosed Gradle block.")
 
-          properties = """
+          # Insert keystore properties after plugins block.
+          if "val keystoreProperties =" not in text:
+              plugin = re.search(r'(?m)^plugins\s*\{', text)
+
+              if not plugin:
+                  raise SystemExit("ERROR: plugins block not found.")
+
+              plugin_brace = text.find("{", plugin.start())
+              plugin_end = block_end(text, plugin_brace)
+
+              properties = """
 
           val keystoreProperties = Properties()
           val keystorePropertiesFile = rootProject.file("key.properties")
@@ -289,26 +306,80 @@ jobs:
 
           """
 
-          if "val keystoreProperties =" not in text:
-              text = text[:plugins_end + 1] + properties + text[plugins_end + 1:]
+              text = text[:plugin_end + 1] + properties + text[plugin_end + 1:]
 
-          # Find android block.
-          android_match = re.search(r'(?m)^android\s*\{', text)
+          # Locate android block.
+          android = re.search(r'(?m)^android\s*\{', text)
 
-          if not android_match:
-              raise SystemExit("Android block not found.")
+          if not android:
+              raise SystemExit("ERROR: android block not found.")
 
-          android_brace = text.find("{", android_match.start())
-          android_end = find_block_end(text, android_brace)
+          android_brace = text.find("{", android.start())
+          android_end = block_end(text, android_brace)
 
           android_body = text[android_brace + 1:android_end]
 
-          # Remove any previous release signing block to avoid duplicates.
-          android_body = re.sub(
-              r'(?s)\n\s*signingConfigs\s*\{.*?\n\s*\}\s*(?=\n)',
-              '\n',
-              android_body,
-              count=1
+          # Remove any previous signingConfigs block safely.
+          existing = re.search(
+              r'(?m)^\s*signingConfigs\s*\{',
+              android_body
+          )
+
+          if existing:
+              opening = android_body.find("{", existing.start())
+              ending = block_end(android_body, opening)
+              android_body = (
+                  android_body[:existing.start()]
+                  + android_body[ending + 1:]
+              )
+
+          # Find buildTypes block.
+          build_types = re.search(
+              r'(?m)^\s*buildTypes\s*\{',
+              android_body
+          )
+
+          if not build_types:
+              raise SystemExit("ERROR: buildTypes block not found.")
+
+          build_brace = android_body.find("{", build_types.start())
+          build_end = block_end(android_body, build_brace)
+
+          build_body = android_body[build_brace + 1:build_end]
+
+          # Support release {}, getByName("release") {}, create("release") {}.
+          release = re.search(
+              r'(?m)^\s*(?:release|getByName\s*\(\s*"release"\s*\)|create\s*\(\s*"release"\s*\))\s*\{',
+              build_body
+          )
+
+          if not release:
+              raise SystemExit(
+                  "ERROR: Could not find release block inside buildTypes."
+              )
+
+          release_brace = build_body.find("{", release.start())
+          release_end = block_end(build_body, release_brace)
+
+          release_body = build_body[release_brace + 1:release_end]
+
+          # Remove old signingConfig assignments.
+          release_body = re.sub(
+              r'(?m)^\s*signingConfig\s*=.*(?:\n|$)',
+              '',
+              release_body
+          )
+
+          # Apply permanent signing.
+          release_body = (
+              release_body.rstrip()
+              + '\n            signingConfig = signingConfigs.getByName("release")\n        '
+          )
+
+          build_body = (
+              build_body[:release_brace + 1]
+              + release_body
+              + build_body[release_end:]
           )
 
           signing_block = """
@@ -323,87 +394,13 @@ jobs:
 
           """
 
-          build_types_match = re.search(
-              r'(?m)^\s*buildTypes\s*\{',
-              android_body
-          )
-
-          if not build_types_match:
-              raise SystemExit("buildTypes block not found.")
-
-          # Add signingConfigs before buildTypes.
+          # Rebuild android block with signingConfigs before buildTypes.
           android_body = (
-              android_body[:build_types_match.start()]
+              android_body[:build_types.start()]
               + signing_block
-              + android_body[build_types_match.start():]
-          )
-
-          # Find buildTypes after insertion.
-          build_types_match = re.search(
-              r'(?m)^\s*buildTypes\s*\{',
-              android_body
-          )
-
-          build_types_brace = android_body.find(
-              "{",
-              build_types_match.start()
-          )
-
-          build_types_end = find_block_end(
-              android_body,
-              build_types_brace
-          )
-
-          build_types_body = android_body[
-              build_types_brace + 1:build_types_end
-          ]
-
-          release_match = re.search(
-              r'(?m)^\s*(?:getByName|create)\("release"\)\s*\{',
-              build_types_body
-          )
-
-          if not release_match:
-              raise SystemExit(
-                  "Release build type not found inside buildTypes."
-              )
-
-          release_brace = build_types_body.find(
-              "{",
-              release_match.start()
-          )
-
-          release_end = find_block_end(
-              build_types_body,
-              release_brace
-          )
-
-          release_body = build_types_body[
-              release_brace + 1:release_end
-          ]
-
-          # Remove previous signingConfig lines and add the correct one.
-          release_body = re.sub(
-              r'(?m)^\s*signingConfig\s*=.*(?:\n|$)',
-              '',
-              release_body
-          )
-
-          release_body = (
-              release_body.rstrip()
-              + '\n            signingConfig = signingConfigs.getByName("release")\n        '
-          )
-
-          build_types_body = (
-              build_types_body[:release_brace + 1]
-              + release_body
-              + build_types_body[release_end:]
-          )
-
-          android_body = (
-              android_body[:build_types_brace + 1]
-              + build_types_body
-              + android_body[build_types_end:]
+              + android_body[build_types.start():build_brace + 1]
+              + build_body
+              + android_body[build_end:]
           )
 
           text = (
@@ -414,7 +411,7 @@ jobs:
 
           p.write_text(text)
 
-          print("Release signing configuration applied.")
+          print("Release signing configuration applied successfully.")
           PY
 
       - name: Check Mapbox token
