@@ -95,7 +95,7 @@ jobs:
 
           updated, count = re.subn(
               pattern,
-              r'\g<1>8.11.1\2',
+              r'\g<1>9.3.1\2',
               text,
               count=1
           )
@@ -118,7 +118,7 @@ jobs:
 
           wrapper_text, count = re.subn(
               r'(?m)^distributionUrl=.*$',
-              r'distributionUrl=https\://services.gradle.org/distributions/gradle-8.13-all.zip',
+              r'distributionUrl=https\://services.gradle.org/distributions/gradle-9.5.0-all.zip',
               wrapper_text,
               count=1
           )
@@ -128,8 +128,42 @@ jobs:
 
           wrapper.write_text(wrapper_text)
 
-          print("Android Gradle Plugin pinned to 8.11.1.")
-          print("Gradle wrapper pinned to 8.13.")
+          print("Android Gradle Plugin pinned to 9.3.1.")
+          print("Gradle wrapper pinned to 9.5.0.")
+          PY
+
+      - name: Configure Gradle DSL compatibility
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("android/gradle.properties")
+          p.parent.mkdir(parents=True, exist_ok=True)
+
+          text = p.read_text() if p.exists() else ""
+
+          values = {
+              "android.newDsl": "false",
+              "android.builtInKotlin": "false",
+          }
+
+          lines = [
+              line for line in text.splitlines()
+              if not any(
+                  line.startswith(key + "=")
+                  for key in values
+              )
+          ]
+
+          for key, value in values.items():
+              lines.append(f"{key}={value}")
+
+          p.write_text("\n".join(lines) + "\n")
+
+          print("Gradle DSL compatibility configured.")
           PY
 
       - name: Configure Android SDK
@@ -246,7 +280,6 @@ jobs:
 
           text = p.read_text()
 
-          # Add Properties import once.
           text = re.sub(
               r'(?m)^import\s+java\.util\.Properties\s*\n',
               '',
@@ -254,7 +287,6 @@ jobs:
           )
           text = "import java.util.Properties\n" + text.lstrip()
 
-          # Find a balanced Kotlin block.
           def block_end(source, opening):
               depth = 0
               in_string = False
@@ -283,7 +315,6 @@ jobs:
 
               raise SystemExit("ERROR: Unclosed Gradle block.")
 
-          # Insert keystore properties after plugins block.
           if "val keystoreProperties =" not in text:
               plugin = re.search(r'(?m)^plugins\s*\{', text)
 
@@ -308,7 +339,6 @@ jobs:
 
               text = text[:plugin_end + 1] + properties + text[plugin_end + 1:]
 
-          # Locate android block.
           android = re.search(r'(?m)^android\s*\{', text)
 
           if not android:
@@ -319,7 +349,6 @@ jobs:
 
           android_body = text[android_brace + 1:android_end]
 
-          # Remove any previous signingConfigs block safely.
           existing = re.search(
               r'(?m)^\s*signingConfigs\s*\{',
               android_body
@@ -333,7 +362,6 @@ jobs:
                   + android_body[ending + 1:]
               )
 
-          # Find buildTypes block.
           build_types = re.search(
               r'(?m)^\s*buildTypes\s*\{',
               android_body
@@ -347,7 +375,6 @@ jobs:
 
           build_body = android_body[build_brace + 1:build_end]
 
-          # Support release {}, getByName("release") {}, create("release") {}.
           release = re.search(
               r'(?m)^\s*(?:release|getByName\s*\(\s*"release"\s*\)|create\s*\(\s*"release"\s*\))\s*\{',
               build_body
@@ -363,14 +390,12 @@ jobs:
 
           release_body = build_body[release_brace + 1:release_end]
 
-          # Remove old signingConfig assignments.
           release_body = re.sub(
               r'(?m)^\s*signingConfig\s*=.*(?:\n|$)',
               '',
               release_body
           )
 
-          # Apply permanent signing.
           release_body = (
               release_body.rstrip()
               + '\n            signingConfig = signingConfigs.getByName("release")\n        '
@@ -394,7 +419,6 @@ jobs:
 
           """
 
-          # Rebuild android block with signingConfigs before buildTypes.
           android_body = (
               android_body[:build_types.start()]
               + signing_block
