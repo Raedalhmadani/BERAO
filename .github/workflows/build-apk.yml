@@ -259,7 +259,7 @@ jobs:
           storePassword=$KEYSTORE_PASSWORD
           keyPassword=$KEY_PASSWORD
           keyAlias=$KEY_ALIAS
-          storeFile=app/berao-release.jks
+          storeFile=berao-release.jks
           EOF
 
           echo "Permanent signing keystore configured."
