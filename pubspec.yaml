@@ -17,6 +17,7 @@ dependencies:
   http: ^1.2.2
   geolocator: ^13.0.2
   shared_preferences: ^2.3.2
+  share_plus: ^10.1.4
   flutter_tts: ^4.2.5
 
   # Firebase
